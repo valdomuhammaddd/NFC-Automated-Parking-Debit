@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../../redux/hooks';
 import { addTransaction, setLoading } from '../../redux/slices/transactionSlice';
 import { useParkingPaymentMutation } from '../../hooks/mutations/useParkingPaymentMutation';
+import type { ParkingPaymentStatus } from '../../services/parkingService';
 import { useHaptics } from '../../hooks/useHaptics';
 import { useAppConfig } from '../../hooks/queries/useAppConfigQuery';
 import NFCService from '../../utils/nfcService';
@@ -29,7 +30,7 @@ import { ClayButton } from '../../components/ui/ClayButton';
 interface PenagihanResult {
   nfcUid: string;
   amount: number;
-  status: 'LUNAS' | 'TERTUNGGAK';
+  status: ParkingPaymentStatus;
   balance: number;
   message?: string;
 }

@@ -97,7 +97,7 @@ export async function registerMotorcycle(
     success: true,
     motorcycle: data,
     nfcUid,
-    ownerName: ownerProfile.name,
+    ownerName: ownerProfile.full_name,
     vehicleLabel,
   };
 }

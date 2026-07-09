@@ -10,7 +10,8 @@ export { getParkingTariff, getCachedAppConfig };
 /** @deprecated Use getParkingTariff() or useAppConfig().config.parking_tariff */
 export const PARKING_TARIFF = getCachedAppConfig().parking_tariff;
 
-export type ParkingPaymentStatus = 'LUNAS' | 'TERTUNGGAK';
+/** 'GAGAL' = tag not registered / owner profile missing (see debit_parking_retribution RPC). */
+export type ParkingPaymentStatus = 'LUNAS' | 'TERTUNGGAK' | 'GAGAL';
 
 export interface ParkingPaymentResult {
   success: boolean;
@@ -28,7 +29,7 @@ function isParkingPaymentResult(data: unknown): data is ParkingPaymentResult {
 
   return (
     typeof result.success === 'boolean' &&
-    (result.status === 'LUNAS' || result.status === 'TERTUNGGAK') &&
+    (result.status === 'LUNAS' || result.status === 'TERTUNGGAK' || result.status === 'GAGAL') &&
     typeof result.balance === 'number'
   );
 }
@@ -43,7 +44,7 @@ export async function processParkingPayment(
   if (!trimmedUid) {
     return {
       success: false,
-      status: 'TERTUNGGAK',
+      status: 'GAGAL',
       balance: 0,
       message: 'Tag Belum Terdaftar',
     };

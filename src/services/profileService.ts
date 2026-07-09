@@ -3,16 +3,21 @@
  */
 
 import { supabase } from '../config/supabaseClient';
-import type { Profile } from '../types/supabase';
+import type { Profile, UserRole } from '../types/supabase';
 import type { User } from '../data/types';
+
+/** profiles.role_id: 1 = ADMIN, 2 = USER (see public.roles). There is no text `role` column. */
+function roleFromRoleId(roleId: number): UserRole {
+  return roleId === 1 ? 'admin' : 'user';
+}
 
 export function mapProfileToUser(profile: Profile): User {
   return {
     id: profile.id,
-    name: profile.name,
-    email: profile.email,
+    name: profile.full_name,
+    email: profile.email ?? '',
     phone: profile.phone ?? undefined,
-    role: profile.role,
+    role: roleFromRoleId(profile.role_id),
     e_wallet_balance: Number(profile.saldo_ewallet),
     balance: Number(profile.saldo_ewallet),
     membership_status: profile.membership_status === 'Free' ? 'INACTIVE' : 'ACTIVE',
@@ -37,7 +42,7 @@ export async function findProfileByName(ownerName: string): Promise<Profile> {
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
-    .ilike('name', ownerName.trim())
+    .ilike('full_name', ownerName.trim())
     .eq('is_active', true)
     .limit(2);
 

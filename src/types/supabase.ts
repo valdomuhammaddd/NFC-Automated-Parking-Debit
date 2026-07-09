@@ -8,10 +8,11 @@ export type MembershipTier = 'Free' | 'Silver' | 'Gold' | 'Platinum';
 
 export interface Profile {
   id: string;
-  email: string;
-  name: string;
+  email: string | null;
+  full_name: string;
   phone: string | null;
-  role: UserRole;
+  /** 1 = ADMIN, 2 = USER (see public.roles) — there is no text `role` column. */
+  role_id: number;
   saldo_ewallet: number;
   membership_status: MembershipTier;
   is_active: boolean;
@@ -33,7 +34,7 @@ export interface Motorcycle {
 }
 
 export interface MotorcycleWithProfile extends Motorcycle {
-  profiles: Pick<Profile, 'id' | 'name' | 'email' | 'saldo_ewallet' | 'membership_status'>;
+  profiles: Pick<Profile, 'id' | 'full_name' | 'email' | 'saldo_ewallet' | 'membership_status'>;
 }
 
 export interface Transaction {
@@ -78,10 +79,10 @@ export interface Database {
         Row: Profile;
         Insert: {
           id: string;
-          email: string;
-          name: string;
+          email?: string | null;
+          full_name: string;
           phone?: string | null;
-          role?: UserRole;
+          role_id?: number;
           saldo_ewallet?: number;
           membership_status?: MembershipTier;
           is_active?: boolean;
@@ -89,10 +90,10 @@ export interface Database {
           updated_at?: string;
         };
         Update: {
-          email?: string;
-          name?: string;
+          email?: string | null;
+          full_name?: string;
           phone?: string | null;
-          role?: UserRole;
+          role_id?: number;
           saldo_ewallet?: number;
           membership_status?: MembershipTier;
           is_active?: boolean;
