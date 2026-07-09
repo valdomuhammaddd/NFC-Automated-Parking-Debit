@@ -10,19 +10,18 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  TextInput,
   Linking,
   Alert,
   Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const GRAY_LIGHT = '#F5F5F5';
-const TEXT_DARK = '#171717';
-const TEXT_GRAY = '#757575';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '../../theme/ThemeContext';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { ClayInput } from '../../components/ui/ClayInput';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { ClayButton } from '../../components/ui/ClayButton';
 
 interface FAQItem {
   id: string;
@@ -91,6 +90,10 @@ Cek notifikasi dan menu Riwayat Transaksi untuk memastikan pembayaran tercatat L
 ];
 
 export const PusatBantuanScreen = ({ navigation }: any) => {
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { colors, spacing, typography } = tokens;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -101,29 +104,25 @@ export const PusatBantuanScreen = ({ navigation }: any) => {
 
   const handleContactUs = () => {
     Vibration.vibrate(50);
-    Alert.alert(
-      'Hubungi Kami',
-      'Pilih metode kontak:',
-      [
-        {
-          text: 'WhatsApp',
-          onPress: () => {
-            Linking.openURL('https://wa.me/6281234567890').catch(() =>
-              Alert.alert('Error', 'Tidak dapat membuka WhatsApp')
-            );
-          },
+    Alert.alert(t('helpCenter.contactUs'), t('helpCenter.contactMethodPrompt'), [
+      {
+        text: t('helpCenter.whatsapp'),
+        onPress: () => {
+          Linking.openURL('https://wa.me/6281234567890').catch(() =>
+            Alert.alert(t('common.error'), t('helpCenter.openWhatsAppError'))
+          );
         },
-        {
-          text: 'Email',
-          onPress: () => {
-            Linking.openURL('mailto:support@markir.com').catch(() =>
-              Alert.alert('Error', 'Tidak dapat membuka Email')
-            );
-          },
+      },
+      {
+        text: t('helpCenter.email'),
+        onPress: () => {
+          Linking.openURL('mailto:support@markir.com').catch(() =>
+            Alert.alert(t('common.error'), t('helpCenter.openEmailError'))
+          );
         },
-        { text: 'Batal', style: 'cancel' },
-      ]
-    );
+      },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
   };
 
   const filteredFAQ = FAQ_DATA.filter(
@@ -133,132 +132,133 @@ export const PusatBantuanScreen = ({ navigation }: any) => {
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={TEXT_DARK} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Pusat Bantuan</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]} edges={['top']}>
+      <ScreenHeader
+        title={t('helpCenter.title')}
+        onBack={() => navigation.goBack()}
+      />
 
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Search Bar */}
-        <View style={styles.searchSection}>
-          <View style={styles.searchBar}>
-            <Ionicons name="search" size={20} color={TEXT_GRAY} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Cari pertanyaan..."
-              placeholderTextColor={TEXT_GRAY}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={20} color={TEXT_GRAY} />
-              </TouchableOpacity>
-            )}
-          </View>
+        <View style={[styles.searchSection, { backgroundColor: colors.surfaceContainerLow, padding: spacing.screenPadding }]}>
+          <ClayInput
+            icon="search"
+            placeholder={t('helpCenter.searchPlaceholder')}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            rightIcon={searchQuery.length > 0 ? 'close-circle' : undefined}
+            onRightIconPress={() => setSearchQuery('')}
+            style={{ marginBottom: 0 }}
+          />
         </View>
 
-        {/* FAQ Section */}
-        <View style={styles.faqSection}>
-          <Text style={styles.sectionTitle}>Pertanyaan yang Sering Diajukan</Text>
+        <View style={[styles.faqSection, { paddingHorizontal: spacing.screenPadding }]}>
+          <Text style={[styles.sectionTitle, { color: colors.onSurface, fontSize: typography.title.fontSize }]}>
+            {t('helpCenter.faqTitle')}
+          </Text>
 
           {filteredFAQ.length === 0 ? (
             <View style={styles.noResults}>
-              <Ionicons name="search-outline" size={60} color={TEXT_GRAY} />
-              <Text style={styles.noResultsText}>
-                Tidak ada hasil untuk "{searchQuery}"
+              <Ionicons name="search-outline" size={60} color={colors.muted} />
+              <Text style={[styles.noResultsText, { color: colors.onSurfaceVariant }]}>
+                {t('helpCenter.noResults', { query: searchQuery })}
               </Text>
             </View>
           ) : (
             filteredFAQ.map((item, index) => {
               const isExpanded = expandedId === item.id;
-              const isGuideItem = item.id === '0'; // Tata Cara item
+              const isGuideItem = item.id === '0';
+
               return (
                 <TouchableOpacity
                   key={item.id}
-                  style={[
-                    styles.faqItem,
-                    index === 0 && styles.firstFaqItem,
-                    index === filteredFAQ.length - 1 && styles.lastFaqItem,
-                    isExpanded && styles.expandedFaqItem,
-                    isGuideItem && styles.guideFaqItem,
-                  ]}
                   onPress={() => handleToggleExpand(item.id)}
                   activeOpacity={0.7}
                 >
-                  <View style={styles.faqHeader}>
-                    <Text style={[
-                      styles.faqQuestion,
-                      isGuideItem && styles.guideQuestion
-                    ]}>
-                      {item.question}
-                    </Text>
-                    <Ionicons
-                      name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={20}
-                      color={isGuideItem ? PRIMARY : (isExpanded ? PRIMARY : TEXT_GRAY)}
-                    />
-                  </View>
-                  {isExpanded && (
-                    <View style={styles.faqAnswerContainer}>
-                      <Text style={[
-                        styles.faqAnswer,
-                        isGuideItem && styles.guideAnswer
-                      ]}>
-                        {item.answer}
+                  <ClayCard
+                    style={[
+                      styles.faqItem,
+                      index === 0 && styles.firstFaqItem,
+                      index === filteredFAQ.length - 1 && styles.lastFaqItem,
+                      isExpanded && { backgroundColor: `${colors.primaryContainer}05` },
+                      isGuideItem && {
+                        backgroundColor: `${colors.primaryContainer}14`,
+                        borderColor: colors.primaryContainer,
+                        borderWidth: 2,
+                      },
+                    ]}
+                    elevated={false}
+                  >
+                    <View style={styles.faqHeader}>
+                      <Text
+                        style={[
+                          styles.faqQuestion,
+                          { color: colors.onSurface },
+                          isGuideItem && { color: colors.primaryContainer, fontWeight: '700', fontSize: 16 },
+                        ]}
+                      >
+                        {item.question}
                       </Text>
+                      <Ionicons
+                        name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                        size={20}
+                        color={isGuideItem ? colors.primaryContainer : isExpanded ? colors.primaryContainer : colors.onSurfaceVariant}
+                      />
                     </View>
-                  )}
+                    {isExpanded && (
+                      <View style={[styles.faqAnswerContainer, { borderTopColor: colors.outlineVariant }]}>
+                        <Text
+                          style={[
+                            styles.faqAnswer,
+                            { color: colors.onSurfaceVariant },
+                            isGuideItem && { color: colors.onSurface, fontWeight: '500', lineHeight: 24 },
+                          ]}
+                        >
+                          {item.answer}
+                        </Text>
+                      </View>
+                    )}
+                  </ClayCard>
                 </TouchableOpacity>
               );
             })
           )}
         </View>
 
-        {/* Contact Section */}
-        <View style={styles.contactSection}>
+        <ClayCard style={[styles.contactSection, { marginHorizontal: spacing.screenPadding, padding: spacing.screenPadding }]}>
           <View style={styles.contactHeader}>
-            <Ionicons name="help-circle" size={24} color={PRIMARY} />
-            <Text style={styles.contactTitle}>Masih Perlu Bantuan?</Text>
+            <Ionicons name="help-circle" size={24} color={colors.primaryContainer} />
+            <Text style={[styles.contactTitle, { color: colors.onSurface, fontSize: typography.title.fontSize }]}>
+              {t('helpCenter.stillNeedHelp')}
+            </Text>
           </View>
-          <Text style={styles.contactDescription}>
-            Tim Customer Service kami siap membantu Anda dengan pertanyaan atau masalah
-            yang Anda hadapi.
+          <Text style={[styles.contactDescription, { color: colors.onSurfaceVariant }]}>
+            {t('helpCenter.contactDescription')}
           </Text>
-          <TouchableOpacity style={styles.contactButton} onPress={handleContactUs}>
-            <Ionicons name="chatbubbles" size={20} color={WHITE} />
-            <Text style={styles.contactButtonText}>HUBUNGI KAMI</Text>
-          </TouchableOpacity>
+          <ClayButton label={t('helpCenter.contactUs')} onPress={handleContactUs} variant="primary" />
 
-          <View style={styles.contactInfo}>
+          <View style={[styles.contactInfo, { borderTopColor: colors.outlineVariant }]}>
             <View style={styles.infoRow}>
               <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
-              <Text style={styles.infoText}>+62 812-3456-7890</Text>
+              <Text style={[styles.infoText, { color: colors.onSurfaceVariant }]}>{t('helpCenter.supportPhone')}</Text>
             </View>
             <View style={styles.infoRow}>
-              <Ionicons name="mail" size={18} color={PRIMARY} />
-              <Text style={styles.infoText}>support@markir.com</Text>
+              <Ionicons name="mail" size={18} color={colors.primaryContainer} />
+              <Text style={[styles.infoText, { color: colors.onSurfaceVariant }]}>{t('helpCenter.supportEmail')}</Text>
             </View>
             <View style={styles.infoRow}>
-              <Ionicons name="time" size={18} color={TEXT_GRAY} />
-              <Text style={styles.infoText}>Senin - Jumat, 08.00 - 17.00 WIB</Text>
+              <Ionicons name="time" size={18} color={colors.muted} />
+              <Text style={[styles.infoText, { color: colors.onSurfaceVariant }]}>{t('helpCenter.supportHours')}</Text>
             </View>
           </View>
-        </View>
+        </ClayCard>
 
-        {/* Version Info */}
         <View style={styles.versionSection}>
-          <Text style={styles.versionText}>MARKIR E-Parking</Text>
-          <Text style={styles.versionNumber}>Versi 1.0.0</Text>
+          <Text style={[styles.versionText, { color: colors.onSurfaceVariant }]}>{t('helpCenter.appName')}</Text>
+          <Text style={[styles.versionNumber, { color: colors.muted }]}>{t('helpCenter.version')}</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -266,203 +266,29 @@ export const PusatBantuanScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: WHITE,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: WHITE,
-    borderBottomWidth: 1,
-    borderBottomColor: GRAY_LIGHT,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 40,
-  },
-  searchSection: {
-    padding: 20,
-    backgroundColor: GRAY_LIGHT,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: WHITE,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: TEXT_DARK,
-    marginLeft: 10,
-  },
-  faqSection: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginBottom: 16,
-  },
-  faqItem: {
-    backgroundColor: WHITE,
-    borderWidth: 1,
-    borderColor: GRAY_LIGHT,
-    borderTopWidth: 0,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  firstFaqItem: {
-    borderTopWidth: 1,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  lastFaqItem: {
-    borderBottomLeftRadius: 12,
-    borderBottomRightRadius: 12,
-  },
-  expandedFaqItem: {
-    backgroundColor: 'rgba(0, 119, 182, 0.02)',
-  },
-  guideFaqItem: {
-    backgroundColor: 'rgba(0, 119, 182, 0.08)',
-    borderWidth: 2,
-    borderColor: PRIMARY,
-  },
-  faqHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  faqQuestion: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '600',
-    color: TEXT_DARK,
-    lineHeight: 22,
-    marginRight: 12,
-  },
-  guideQuestion: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: PRIMARY,
-  },
-  faqAnswerContainer: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: GRAY_LIGHT,
-  },
-  faqAnswer: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    lineHeight: 21,
-  },
-  guideAnswer: {
-    fontSize: 14,
-    color: TEXT_DARK,
-    lineHeight: 24,
-    fontWeight: '500',
-  },
-  noResults: {
-    alignItems: 'center',
-    paddingVertical: 60,
-  },
-  noResultsText: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    marginTop: 16,
-    textAlign: 'center',
-  },
-  contactSection: {
-    marginHorizontal: 20,
-    marginTop: 32,
-    padding: 20,
-    backgroundColor: GRAY_LIGHT,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  contactHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  contactTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginLeft: 10,
-  },
-  contactDescription: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  contactButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: PRIMARY,
-    paddingVertical: 14,
-    borderRadius: 12,
-    marginBottom: 20,
-  },
-  contactButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: WHITE,
-    marginLeft: 10,
-  },
-  contactInfo: {
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#D1D5DB',
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  infoText: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    marginLeft: 12,
-  },
-  versionSection: {
-    alignItems: 'center',
-    paddingTop: 32,
-    paddingBottom: 20,
-  },
-  versionText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: TEXT_GRAY,
-    marginBottom: 4,
-  },
-  versionNumber: {
-    fontSize: 12,
-    color: TEXT_GRAY,
-  },
+  container: { flex: 1 },
+  scrollView: { flex: 1 },
+  scrollContent: { paddingBottom: 40 },
+  searchSection: {},
+  faqSection: { paddingTop: 24 },
+  sectionTitle: { fontWeight: '700', marginBottom: 16 },
+  faqItem: { marginBottom: 0, padding: 16, borderRadius: 0 },
+  firstFaqItem: { borderTopLeftRadius: 12, borderTopRightRadius: 12 },
+  lastFaqItem: { borderBottomLeftRadius: 12, borderBottomRightRadius: 12, marginBottom: 0 },
+  faqHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  faqQuestion: { flex: 1, fontSize: 15, fontWeight: '600', lineHeight: 22, marginRight: 12 },
+  faqAnswerContainer: { marginTop: 12, paddingTop: 12, borderTopWidth: 1 },
+  faqAnswer: { fontSize: 14, lineHeight: 21 },
+  noResults: { alignItems: 'center', paddingVertical: 60 },
+  noResultsText: { fontSize: 14, marginTop: 16, textAlign: 'center' },
+  contactSection: { marginTop: 32 },
+  contactHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  contactTitle: { fontWeight: '700', marginLeft: 10 },
+  contactDescription: { fontSize: 14, lineHeight: 20, marginBottom: 20 },
+  contactInfo: { paddingTop: 16, borderTopWidth: 1, marginTop: 20 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  infoText: { fontSize: 14, marginLeft: 12 },
+  versionSection: { alignItems: 'center', paddingTop: 32, paddingBottom: 20 },
+  versionText: { fontSize: 14, fontWeight: '600', marginBottom: 4 },
+  versionNumber: { fontSize: 12 },
 });

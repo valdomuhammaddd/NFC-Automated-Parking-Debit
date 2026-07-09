@@ -31,9 +31,18 @@ yarn-error.*
 # System Files
 .DS_Store
 Thumbs.db
+# Environment secrets (never commit .env)
+.env
 .env*.local
+markir-mcp-server/.env
 
-# Keystore & Security (Sangat penting untuk keamanan)
+# Legacy iteration artifacts (excluded from active build)
+**/*_backup*
+**/*_new*
+**/*_old*
+**/*_redesign*
+**/*_fix.txt
+
 *.jks
 *.p8
 *.p12

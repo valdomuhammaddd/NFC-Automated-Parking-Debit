@@ -1,6 +1,6 @@
 /**
- * MARKIR - Registrasi Motor Screen (NFC Write) - Professional Design
- * Tema: Biru (#0077B6) & Putih - Compact & Modern
+ * MARKIR - Registrasi Motor Screen (NFC Write)
+ * Admin: register motorcycle and write data to NFC tag
  */
 
 import React, { useState, useEffect } from 'react';
@@ -9,37 +9,34 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  ActivityIndicator,
   Alert,
   ScrollView,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../../redux/hooks';
-import { addTransaction, setLoading } from '../../redux/slices/transactionSlice';
+import { setLoading } from '../../redux/slices/transactionSlice';
+import { registerMotorcycle } from '../../services/motorcycleService';
 import NFCService from '../../utils/nfcService';
-
-const PRIMARY = '#0077B6';
-const PRIMARY_DARK = '#005F8C';
-const PRIMARY_LIGHT = '#E6F4F9';
-const WHITE = '#FFFFFF';
-const GRAY = '#F5F5F5';
-const TEXT_DARK = '#1A1A1A';
-const TEXT_GRAY = '#6B7280';
-const SUCCESS = '#10B981';
-const ERROR = '#EF4444';
+import { useTheme } from '../../theme/ThemeContext';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { ClayButton } from '../../components/ui/ClayButton';
+import { ClayInput } from '../../components/ui/ClayInput';
 
 export const RegistrasiMotorScreen = ({ navigation }: any) => {
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { colors, spacing, typography, radius } = tokens;
+
   const dispatch = useAppDispatch();
   const { loading } = useAppSelector((state) => state.transaction);
-  
+
   const [nfcReady, setNfcReady] = useState(false);
   const [writing, setWriting] = useState(false);
-  
-  // Form state
+
   const [platNumber, setPlatNumber] = useState('');
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
@@ -56,29 +53,29 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
       const supported = await NFCService.isSupported();
       if (!supported) {
         Alert.alert(
-          '⚠️ NFC Tidak Tersedia',
-          'Device Anda tidak mendukung NFC atau sedang dalam mode web. Menggunakan mode simulasi.',
-          [{ text: 'OK' }]
+          t('admin.registrasi.nfcUnavailable'),
+          t('admin.registrasi.nfcUnavailableMsg'),
+          [{ text: t('common.confirm') }]
         );
       }
       setNfcReady(true);
     } catch (error) {
       console.error('NFC init error:', error);
-      setNfcReady(true); // Allow simulation mode
+      setNfcReady(true);
     }
   };
 
   const validateForm = () => {
     if (!platNumber.trim()) {
-      Alert.alert('⚠️ Peringatan', 'Nomor plat harus diisi');
+      Alert.alert(t('admin.registrasi.warningTitle'), t('admin.registrasi.warningPlate'));
       return false;
     }
     if (!brand.trim()) {
-      Alert.alert('⚠️ Peringatan', 'Merek motor harus diisi');
+      Alert.alert(t('admin.registrasi.warningTitle'), t('admin.registrasi.warningBrand'));
       return false;
     }
     if (!ownerName.trim()) {
-      Alert.alert('⚠️ Peringatan', 'Nama pemilik harus diisi');
+      Alert.alert(t('admin.registrasi.warningTitle'), t('admin.registrasi.warningOwner'));
       return false;
     }
     return true;
@@ -88,49 +85,60 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
     if (!validateForm()) return;
 
     setWriting(true);
-    
+
     try {
       dispatch(setLoading(true));
 
-      const nfcTagId = `NFC${Date.now()}`;
-      const vehicleData = `${brand} ${model} - ${platNumber}`;
+      let nfcTagId = '';
 
       if (nfcReady) {
         try {
+          const readResult = await NFCService.readTag();
+          nfcTagId = readResult.id;
+
+          const vehicleData = `${brand} ${model} - ${platNumber}`;
           await NFCService.writeTag(vehicleData);
         } catch (nfcError) {
-          console.log('NFC write failed, using mock:', nfcError);
+          console.error('NFC operation failed:', nfcError);
+          Alert.alert(
+            t('admin.registrasi.writeFailed'),
+            t('admin.registrasi.writeFailedMsg')
+          );
+          return;
         }
+      } else {
+        Alert.alert(
+          t('admin.registrasi.nfcNotReady'),
+          t('admin.registrasi.nfcNotReadyMsg')
+        );
+        return;
       }
 
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const result = await registerMotorcycle({
+        platNumber,
+        brand,
+        model,
+        color,
+        ownerName,
+        nfcUid: nfcTagId,
+      });
 
-      const mockTransaction = {
-        id: `txn${Date.now()}`,
-        userId: 'user1',
-        vehicleId: 'vehicle1',
-        locationId: 'loc1',
-        type: 'parking' as const,
-        amount: 0,
-        status: 'completed' as const,
-        paymentMethod: 'E_WALLET' as const,
-        timestamp: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-        nfcTagId: nfcTagId,
-        vehicleInfo: vehicleData,
-      };
-
-      dispatch(addTransaction(mockTransaction));
+      if (!result.success) {
+        Alert.alert(t('admin.registrasi.regFailed'), result.message);
+        return;
+      }
 
       Alert.alert(
-        '✅ Registrasi Berhasil',
-        `Motor berhasil didaftarkan!\n\nTag NFC: ${nfcTagId}\nKendaraan: ${vehicleData}\nPemilik: ${ownerName}`,
+        t('admin.registrasi.regSuccess'),
+        t('admin.registrasi.regSuccessBody', {
+          nfcUid: result.nfcUid,
+          vehicle: result.vehicleLabel,
+          owner: result.ownerName,
+        }),
         [
           {
-            text: 'OK',
+            text: t('common.confirm'),
             onPress: () => {
-              // Reset form
               setPlatNumber('');
               setBrand('');
               setModel('');
@@ -140,24 +148,53 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
           },
         ]
       );
-    } catch (error: any) {
-      Alert.alert('❌ Error', error.message || 'Terjadi kesalahan saat menulis NFC');
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : t('admin.registrasi.nfcErrorMsg');
+      Alert.alert(t('common.error'), message);
     } finally {
       dispatch(setLoading(false));
       setWriting(false);
     }
   };
 
+  const renderField = (
+    label: string,
+    value: string,
+    onChangeText: (text: string) => void,
+    placeholder: string,
+    options?: { autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters' }
+  ) => (
+    <View style={styles.inputGroup}>
+      <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+        {label}
+      </Text>
+      <ClayInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        autoCapitalize={options?.autoCapitalize ?? 'words'}
+        style={styles.clayInputOverride}
+      />
+    </View>
+  );
+
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header with Gradient */}
-      <LinearGradient colors={[PRIMARY, PRIMARY_DARK]} style={styles.header}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]} edges={['top']}>
+      <LinearGradient
+        colors={[colors.marineBlue, colors.primaryDark]}
+        style={[styles.header, tokens.shadows.card]}
+      >
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backIcon}>←</Text>
+          <Text style={[styles.backIcon, { color: colors.white }]}>←</Text>
         </TouchableOpacity>
         <View style={styles.headerContent}>
-          <Text style={styles.headerTitle}>Registrasi Motor</Text>
-          <Text style={styles.headerSubtitle}>Daftarkan motor dengan NFC</Text>
+          <Text style={[styles.headerTitle, { color: colors.white }]}>
+            {t('admin.registrasi.title')}
+          </Text>
+          <Text style={[styles.headerSubtitle, { color: 'rgba(255, 255, 255, 0.8)' }]}>
+            {t('admin.registrasi.subtitle')}
+          </Text>
         </View>
       </LinearGradient>
 
@@ -167,144 +204,112 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
       >
         <ScrollView
           style={styles.content}
-          contentContainerStyle={styles.contentContainer}
+          contentContainerStyle={[styles.contentContainer, { padding: spacing.screenPadding }]}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Form Card */}
-          <View style={styles.formCard}>
+          <ClayCard style={styles.formCard}>
             <View style={styles.formHeader}>
               <Text style={styles.formIcon}>🏍️</Text>
-              <Text style={styles.formTitle}>Data Kendaraan</Text>
+              <Text
+                style={[
+                  styles.formTitle,
+                  { color: colors.onSurface, fontSize: typography.title.fontSize },
+                ]}
+              >
+                {t('admin.registrasi.vehicleData')}
+              </Text>
             </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Nomor Plat *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Contoh: B 1234 ABC"
-                value={platNumber}
-                onChangeText={setPlatNumber}
-                autoCapitalize="characters"
-                placeholderTextColor={TEXT_GRAY}
-              />
-            </View>
+            {renderField(
+              `${t('admin.registrasi.plateNumber')} *`,
+              platNumber,
+              setPlatNumber,
+              t('admin.registrasi.platePlaceholder'),
+              { autoCapitalize: 'characters' }
+            )}
+            {renderField(
+              `${t('admin.registrasi.brand')} *`,
+              brand,
+              setBrand,
+              t('admin.registrasi.brandPlaceholder')
+            )}
+            {renderField(
+              t('admin.registrasi.model'),
+              model,
+              setModel,
+              t('admin.registrasi.modelPlaceholder')
+            )}
+            {renderField(
+              t('admin.registrasi.color'),
+              color,
+              setColor,
+              t('admin.registrasi.colorPlaceholder')
+            )}
+            {renderField(
+              `${t('admin.registrasi.ownerName')} *`,
+              ownerName,
+              setOwnerName,
+              t('admin.registrasi.ownerPlaceholder')
+            )}
+          </ClayCard>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Merek Motor *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Contoh: Honda"
-                value={brand}
-                onChangeText={setBrand}
-                autoCapitalize="words"
-                placeholderTextColor={TEXT_GRAY}
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Model Motor</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Contoh: Beat"
-                value={model}
-                onChangeText={setModel}
-                autoCapitalize="words"
-                placeholderTextColor={TEXT_GRAY}
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Warna</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Contoh: Hitam"
-                value={color}
-                onChangeText={setColor}
-                autoCapitalize="words"
-                placeholderTextColor={TEXT_GRAY}
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Nama Pemilik *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Contoh: John Doe"
-                value={ownerName}
-                onChangeText={setOwnerName}
-                autoCapitalize="words"
-                placeholderTextColor={TEXT_GRAY}
-              />
-            </View>
-          </View>
-
-          {/* Write Button */}
-          <TouchableOpacity
-            style={[styles.writeButton, (writing || loading) && styles.writeButtonDisabled]}
+          <ClayButton
+            label={`✍️ ${t('admin.registrasi.writeButton')}`}
             onPress={handleWriteNFC}
+            loading={writing || loading}
             disabled={writing || loading}
-          >
-            <LinearGradient
-              colors={writing || loading ? [GRAY, GRAY] : [PRIMARY, PRIMARY_DARK]}
-              style={styles.writeButtonGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-            >
-              {writing || loading ? (
-                <ActivityIndicator color={WHITE} size="small" />
-              ) : (
-                <>
-                  <Text style={styles.writeButtonIcon}>✍️</Text>
-                  <Text style={styles.writeButtonText}>Tulis ke NFC Tag</Text>
-                </>
-              )}
-            </LinearGradient>
-          </TouchableOpacity>
+            variant="primary"
+            style={styles.writeButton}
+          />
 
-          {/* Status Badge */}
           {nfcReady && (
-            <View style={styles.statusBadge}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>NFC Ready</Text>
-            </View>
+            <ClayCard style={styles.statusBadgeCard} elevated={false}>
+              <View style={styles.statusBadgeInner}>
+                <View style={[styles.statusDot, { backgroundColor: colors.success }]} />
+                <Text style={[styles.statusText, { color: colors.marineBlue }]}>
+                  {t('admin.registrasi.nfcReady')}
+                </Text>
+              </View>
+            </ClayCard>
           )}
 
-          {/* Instructions Card */}
-          <View style={styles.instructionsCard}>
-            <Text style={styles.instructionsTitle}>📖 Cara Penggunaan</Text>
-            <View style={styles.instructionItem}>
-              <View style={styles.instructionNumber}>
-                <Text style={styles.instructionNumberText}>1</Text>
+          <ClayCard style={styles.instructionsCard}>
+            <Text
+              style={[
+                styles.instructionsTitle,
+                { color: colors.onSurface, fontSize: typography.title.fontSize },
+              ]}
+            >
+              📖 {t('admin.registrasi.instructions')}
+            </Text>
+            {[
+              t('admin.registrasi.step1'),
+              t('admin.registrasi.step2'),
+              t('admin.registrasi.step3'),
+              t('admin.registrasi.step4'),
+            ].map((step, index) => (
+              <View key={index} style={styles.instructionItem}>
+                <View
+                  style={[
+                    styles.instructionNumber,
+                    { backgroundColor: colors.marineBlue, borderRadius: radius.full },
+                  ]}
+                >
+                  <Text style={[styles.instructionNumberText, { color: colors.white }]}>
+                    {index + 1}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.instructionText,
+                    { color: colors.onSurfaceVariant, fontSize: typography.caption.fontSize },
+                  ]}
+                >
+                  {step}
+                </Text>
               </View>
-              <Text style={styles.instructionText}>
-                Isi semua data kendaraan yang diperlukan (ditandai dengan *)
-              </Text>
-            </View>
-            <View style={styles.instructionItem}>
-              <View style={styles.instructionNumber}>
-                <Text style={styles.instructionNumberText}>2</Text>
-              </View>
-              <Text style={styles.instructionText}>
-                Tekan tombol "Tulis ke NFC Tag"
-              </Text>
-            </View>
-            <View style={styles.instructionItem}>
-              <View style={styles.instructionNumber}>
-                <Text style={styles.instructionNumberText}>3</Text>
-              </View>
-              <Text style={styles.instructionText}>
-                Tempelkan ponsel ke tag NFC yang akan didaftarkan
-              </Text>
-            </View>
-            <View style={styles.instructionItem}>
-              <View style={styles.instructionNumber}>
-                <Text style={styles.instructionNumberText}>4</Text>
-              </View>
-              <Text style={styles.instructionText}>
-                Sistem akan otomatis menulis data ke tag NFC
-              </Text>
-            </View>
-          </View>
+            ))}
+          </ClayCard>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -314,18 +319,12 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: GRAY,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    shadowColor: PRIMARY,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 8,
   },
   backBtn: {
     width: 40,
@@ -338,7 +337,6 @@ const styles = StyleSheet.create({
   },
   backIcon: {
     fontSize: 24,
-    color: WHITE,
     fontWeight: 'bold',
   },
   headerContent: {
@@ -347,12 +345,10 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: WHITE,
     marginBottom: 2,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.8)',
   },
   keyboardView: {
     flex: 1,
@@ -361,17 +357,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contentContainer: {
-    padding: 20,
+    paddingBottom: 32,
   },
   formCard: {
-    backgroundColor: WHITE,
-    borderRadius: 20,
     padding: 24,
-    shadowColor: PRIMARY,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 6,
     marginBottom: 20,
   },
   formHeader: {
@@ -384,100 +373,47 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   formTitle: {
-    fontSize: 20,
     fontWeight: 'bold',
-    color: TEXT_DARK,
   },
   inputGroup: {
-    marginBottom: 20,
+    marginBottom: 4,
   },
   label: {
-    fontSize: 14,
     fontWeight: '600',
-    color: TEXT_DARK,
     marginBottom: 8,
   },
-  input: {
-    backgroundColor: GRAY,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 15,
-    color: TEXT_DARK,
-    borderWidth: 2,
-    borderColor: 'transparent',
+  clayInputOverride: {
+    marginBottom: 0,
   },
   writeButton: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    shadowColor: PRIMARY,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
     marginBottom: 16,
   },
-  writeButtonDisabled: {
-    opacity: 0.6,
-    shadowOpacity: 0.1,
-  },
-  writeButtonGradient: {
-    paddingVertical: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  writeButtonIcon: {
-    fontSize: 20,
-    marginRight: 8,
-  },
-  writeButtonText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: WHITE,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: WHITE,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
+  statusBadgeCard: {
     alignSelf: 'center',
     marginBottom: 20,
-    shadowColor: PRIMARY,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  statusBadgeInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   statusDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: SUCCESS,
     marginRight: 8,
   },
   statusText: {
     fontSize: 13,
     fontWeight: '600',
-    color: PRIMARY,
   },
   instructionsCard: {
-    backgroundColor: WHITE,
-    borderRadius: 20,
     padding: 24,
-    shadowColor: PRIMARY,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 4,
   },
   instructionsTitle: {
-    fontSize: 16,
     fontWeight: 'bold',
-    color: TEXT_DARK,
     marginBottom: 16,
   },
   instructionItem: {
@@ -488,8 +424,6 @@ const styles = StyleSheet.create({
   instructionNumber: {
     width: 24,
     height: 24,
-    borderRadius: 12,
-    backgroundColor: PRIMARY,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -497,12 +431,9 @@ const styles = StyleSheet.create({
   instructionNumberText: {
     fontSize: 12,
     fontWeight: 'bold',
-    color: WHITE,
   },
   instructionText: {
     flex: 1,
-    fontSize: 14,
-    color: TEXT_GRAY,
     lineHeight: 20,
   },
 });

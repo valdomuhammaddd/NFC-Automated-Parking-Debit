@@ -4,165 +4,82 @@
  * Fitur: Menampilkan promo-promo MARKIR (membership, e-wallet, dll)
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  StatusBar,
   ScrollView,
   Alert,
-  Image,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '../../theme/ThemeContext';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { ClayButton } from '../../components/ui/ClayButton';
+import { usePromotionsQuery } from '../../hooks/queries/usePromotionsQuery';
+import { mapPromotionToDisplay, type DisplayPromotion } from '../../utils/promotionMapper';
 
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const GRAY_LIGHT = '#F5F5F5';
-const TEXT_DARK = '#171717';
-const TEXT_GRAY = '#757575';
-const SUCCESS = '#2ecc71';
-const GOLD = '#FFD700';
+type Promotion = DisplayPromotion;
 
-interface Promotion {
-  id: string;
-  title: string;
-  description: string;
-  discount: string;
-  validUntil: string;
-  terms: string[];
-  color: string;
-  icon: string;
-  category: 'MEMBERSHIP' | 'E-WALLET' | 'PARKING' | 'REFERRAL';
-}
-
-const PROMOTIONS: Promotion[] = [
-  {
-    id: 'PROMO001',
-    title: 'Membership 1 Tahun - Diskon 20%!',
-    description: 'Beli membership premium 1 tahun sekarang dan dapatkan diskon 20%. Dari Rp 600.000 jadi hanya Rp 500.000!',
-    discount: '20%',
-    validUntil: '31 Desember 2025',
-    terms: [
-      'Berlaku untuk pembelian membership baru',
-      'Tidak dapat digabung dengan promo lain',
-      'Pembayaran harus lunas',
-      'Membership aktif segera setelah pembelian',
-    ],
-    color: GOLD,
-    icon: 'star',
-    category: 'MEMBERSHIP',
-  },
-  {
-    id: 'PROMO002',
-    title: 'Pembayaran via DANA - Cashback 10%!',
-    description: 'Bayar parkir dengan DANA dan dapatkan cashback 10% langsung ke DANA kamu. Maksimal cashback Rp 10.000.',
-    discount: '10%',
-    validUntil: '15 Desember 2025',
-    terms: [
-      'Minimal transaksi Rp 5.000',
-      'Maksimal cashback Rp 10.000 per transaksi',
-      'Cashback masuk dalam 1x24 jam',
-      'Berlaku untuk semua pengguna DANA',
-    ],
-    color: '#118EEA',
-    icon: 'wallet',
-    category: 'E-WALLET',
-  },
-  {
-    id: 'PROMO003',
-    title: 'Gratis Parkir Pertama!',
-    description: 'Pengguna baru MARKIR? Dapatkan GRATIS parkir untuk transaksi pertama kamu hingga 3 jam!',
-    discount: 'GRATIS',
-    validUntil: '31 Januari 2026',
-    terms: [
-      'Hanya untuk pengguna baru',
-      'Maksimal gratis 3 jam',
-      'Berlaku di semua lokasi MARKIR',
-      'Gunakan kode: NEWUSER',
-    ],
-    color: SUCCESS,
-    icon: 'gift',
-    category: 'PARKING',
-  },
-  {
-    id: 'PROMO004',
-    title: 'Ajak Teman - Bonus Rp 50.000!',
-    description: 'Ajak 5 teman daftar MARKIR dan dapatkan bonus saldo Rp 50.000! Teman kamu juga dapat Rp 10.000.',
-    discount: 'Rp 50K',
-    validUntil: '31 Maret 2026',
-    terms: [
-      'Minimal 5 referral yang berhasil',
-      'Referral harus melakukan 1x transaksi',
-      'Bonus masuk otomatis ke e-wallet',
-      'Tidak ada batas maksimal referral',
-    ],
-    color: '#8B5CF6',
-    icon: 'people',
-    category: 'REFERRAL',
-  },
-  {
-    id: 'PROMO005',
-    title: 'Weekend Special - Diskon 15%!',
-    description: 'Setiap weekend (Sabtu-Minggu) dapatkan diskon 15% untuk semua parkir di Mall dan Plaza!',
-    discount: '15%',
-    validUntil: 'Setiap Weekend',
-    terms: [
-      'Berlaku Sabtu-Minggu',
-      'Hanya di Mall dan Plaza',
-      'Tidak berlaku hari libur nasional',
-      'Otomatis terpotong saat checkout',
-    ],
-    color: '#F59E0B',
-    icon: 'calendar',
-    category: 'PARKING',
-  },
-  {
-    id: 'PROMO006',
-    title: 'Pembayaran via GoPay - Promo 20%!',
-    description: 'Bayar dengan GoPay dan dapatkan potongan 20%! Maksimal diskon Rp 15.000 per transaksi.',
-    discount: '20%',
-    validUntil: '20 Desember 2025',
-    terms: [
-      'Minimal transaksi Rp 10.000',
-      'Maksimal potongan Rp 15.000',
-      'Berlaku 3x per user',
-      'Gunakan kode: GOPAY20',
-    ],
-    color: '#00AA13',
-    icon: 'wallet',
-    category: 'E-WALLET',
-  },
-];
+const CATEGORY_KEYS: Record<string, string> = {
+  ALL: 'promotion.categories.all',
+  MEMBERSHIP: 'promotion.categories.membership',
+  'E-WALLET': 'promotion.categories.ewallet',
+  PARKING: 'promotion.categories.parking',
+  REFERRAL: 'promotion.categories.referral',
+};
 
 export const PromotionScreen = ({ navigation }: any) => {
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { colors, spacing, radius, typography } = tokens;
+  const { data: remotePromotions = [], isLoading, refetch, isFetching } = usePromotionsQuery({
+    activeOnly: true,
+  });
+
+  const promotions = useMemo(
+    () => remotePromotions.map((promo, index) => mapPromotionToDisplay(promo, index)),
+    [remotePromotions]
+  );
+
   const [selectedCategory, setSelectedCategory] = React.useState<string>('ALL');
 
   const categories = [
-    { id: 'ALL', label: 'Semua', icon: 'apps' },
-    { id: 'MEMBERSHIP', label: 'Membership', icon: 'star' },
-    { id: 'E-WALLET', label: 'E-Wallet', icon: 'wallet' },
-    { id: 'PARKING', label: 'Parkir', icon: 'car' },
-    { id: 'REFERRAL', label: 'Referral', icon: 'people' },
+    { id: 'ALL', icon: 'apps' },
+    { id: 'MEMBERSHIP', icon: 'star' },
+    { id: 'E-WALLET', icon: 'wallet' },
+    { id: 'PARKING', icon: 'car' },
+    { id: 'REFERRAL', icon: 'people' },
   ];
 
   const filteredPromotions =
     selectedCategory === 'ALL'
-      ? PROMOTIONS
-      : PROMOTIONS.filter(p => p.category === selectedCategory);
+      ? promotions
+      : promotions.filter((p) => p.category === selectedCategory);
+
+  const getCategoryLabel = (categoryId: string) =>
+    t(CATEGORY_KEYS[categoryId] ?? categoryId);
 
   const handleClaimPromo = (promo: Promotion) => {
+    const termsText = promo.terms.map((term, i) => `${i + 1}. ${term}`).join('\n');
+
     Alert.alert(
-      `Klaim Promo: ${promo.title}`,
-      `Diskon: ${promo.discount}\n\nSyarat & Ketentuan:\n${promo.terms.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\nLanjutkan?`,
+      t('promotion.claimTitle', { title: promo.title }),
+      t('promotion.claimBody', { discount: promo.discount, terms: termsText }),
       [
-        { text: 'Batal', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Klaim Sekarang',
+          text: t('common.confirm'),
           onPress: () => {
-            Alert.alert('✅ Promo Diklaim!', `Promo "${promo.title}" berhasil diklaim. Gunakan sebelum ${promo.validUntil}.`);
+            Alert.alert(
+              t('promotion.claimSuccess'),
+              t('promotion.claimSuccessBody', { title: promo.title, date: promo.validUntil })
+            );
           },
         },
       ]
@@ -170,99 +87,139 @@ export const PromotionScreen = ({ navigation }: any) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={WHITE} />
-      
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={TEXT_DARK} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Promosi</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader
+        title={t('promotion.title')}
+        onBack={() => navigation.goBack()}
+        showMascot
+      />
 
-      {/* Category Filter */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={styles.categoryScroll}
-        contentContainerStyle={styles.categoryContainer}
+        style={[styles.categoryScroll, { backgroundColor: colors.surface, borderBottomColor: colors.outlineVariant }]}
+        contentContainerStyle={[styles.categoryContainer, { paddingHorizontal: spacing.screenPadding }]}
       >
-        {categories.map(cat => (
-          <TouchableOpacity
-            key={cat.id}
-            style={[styles.categoryButton, selectedCategory === cat.id && styles.categoryButtonActive]}
-            onPress={() => setSelectedCategory(cat.id)}
-          >
-            <Ionicons
-              name={cat.icon as any}
-              size={20}
-              color={selectedCategory === cat.id ? WHITE : TEXT_GRAY}
-            />
-            <Text style={[styles.categoryButtonText, selectedCategory === cat.id && styles.categoryButtonTextActive]}>
-              {cat.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+        {categories.map(cat => {
+          const isActive = selectedCategory === cat.id;
+          return (
+            <TouchableOpacity
+              key={cat.id}
+              style={[
+                styles.categoryButton,
+                {
+                  borderRadius: radius.md,
+                  backgroundColor: isActive ? colors.primaryContainer : colors.surfaceContainerLow,
+                },
+              ]}
+              onPress={() => setSelectedCategory(cat.id)}
+            >
+              <Ionicons
+                name={cat.icon as any}
+                size={20}
+                color={isActive ? colors.white : colors.onSurfaceVariant}
+              />
+              <Text
+                style={[
+                  styles.categoryButtonText,
+                  {
+                    color: isActive ? colors.white : colors.onSurfaceVariant,
+                    fontSize: typography.caption.fontSize,
+                  },
+                ]}
+              >
+                {getCategoryLabel(cat.id)}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
-      {/* Promotions List */}
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.promoList}>
-        {filteredPromotions.map(promo => (
-          <View key={promo.id} style={[styles.promoCard, { borderLeftColor: promo.color }]}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.promoList, { padding: spacing.screenPadding }]}
+      >
+        {isLoading && promotions.length === 0 ? (
+          <View style={styles.loadingState}>
+            <ActivityIndicator size="large" color={colors.primaryContainer} />
+            <Text style={[styles.loadingStateText, { color: colors.onSurfaceVariant }]}>
+              {t('common.loading')}
+            </Text>
+          </View>
+        ) : (
+        filteredPromotions.map(promo => (
+          <ClayCard
+            key={promo.id}
+            style={[styles.promoCard, { borderLeftColor: promo.color, marginBottom: spacing.md }]}
+          >
             <View style={styles.promoHeader}>
-              <View style={[styles.promoIcon, { backgroundColor: promo.color }]}>
-                <Ionicons name={promo.icon as any} size={32} color={WHITE} />
+              <View style={[styles.promoIcon, { backgroundColor: promo.color, borderRadius: radius.md }]}>
+                <Ionicons name={promo.icon as any} size={32} color={colors.white} />
               </View>
-              <View style={styles.promoBadge}>
-                <Text style={styles.promoBadgeText}>{promo.discount}</Text>
+              <View style={[styles.promoBadge, { borderRadius: radius.sm, backgroundColor: colors.error }]}>
+                <Text style={[styles.promoBadgeText, { color: colors.white }]}>{promo.discount}</Text>
               </View>
             </View>
 
-            <Text style={styles.promoTitle}>{promo.title}</Text>
-            <Text style={styles.promoDescription}>{promo.description}</Text>
+            <Text style={[styles.promoTitle, { color: colors.onSurface }]}>{promo.title}</Text>
+            <Text style={[styles.promoDescription, { color: colors.onSurfaceVariant }]}>{promo.description}</Text>
 
             <View style={styles.promoMeta}>
               <View style={styles.promoMetaItem}>
-                <Ionicons name="time-outline" size={16} color={TEXT_GRAY} />
-                <Text style={styles.promoMetaText}>Berlaku hingga {promo.validUntil}</Text>
+                <Ionicons name="time-outline" size={16} color={colors.onSurfaceVariant} />
+                <Text style={[styles.promoMetaText, { color: colors.onSurfaceVariant }]}>
+                  {t('promotion.validUntil', { date: promo.validUntil })}
+                </Text>
               </View>
               <View style={styles.promoMetaItem}>
-                <Ionicons name="pricetag-outline" size={16} color={TEXT_GRAY} />
-                <Text style={styles.promoMetaText}>{promo.category}</Text>
+                <Ionicons name="pricetag-outline" size={16} color={colors.onSurfaceVariant} />
+                <Text style={[styles.promoMetaText, { color: colors.onSurfaceVariant }]}>
+                  {getCategoryLabel(promo.category)}
+                </Text>
               </View>
             </View>
 
-            <View style={styles.promoTerms}>
-              <Text style={styles.promoTermsTitle}>Syarat & Ketentuan:</Text>
+            <View
+              style={[
+                styles.promoTerms,
+                { backgroundColor: colors.surfaceContainerLow, borderRadius: radius.sm },
+              ]}
+            >
+              <Text style={[styles.promoTermsTitle, { color: colors.onSurface }]}>
+                {t('promotion.termsTitle')}
+              </Text>
               {promo.terms.slice(0, 2).map((term, index) => (
                 <View key={index} style={styles.promoTermItem}>
-                  <Text style={styles.promoTermBullet}>•</Text>
-                  <Text style={styles.promoTermText}>{term}</Text>
+                  <Text style={[styles.promoTermBullet, { color: colors.onSurfaceVariant }]}>•</Text>
+                  <Text style={[styles.promoTermText, { color: colors.onSurfaceVariant }]}>{term}</Text>
                 </View>
               ))}
               {promo.terms.length > 2 && (
-                <Text style={styles.promoTermMore}>+{promo.terms.length - 2} lainnya...</Text>
+                <Text style={[styles.promoTermMore, { color: colors.primaryContainer }]}>
+                  {t('promotion.termsMore', { count: promo.terms.length - 2 })}
+                </Text>
               )}
             </View>
 
-            <TouchableOpacity
-              style={[styles.claimButton, { backgroundColor: promo.color }]}
+            <ClayButton
+              label={t('promotion.claim')}
               onPress={() => handleClaimPromo(promo)}
-            >
-              <Ionicons name="checkmark-circle" size={20} color={WHITE} />
-              <Text style={styles.claimButtonText}>Klaim Promo</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
+              variant="accent"
+              style={{
+                backgroundColor: promo.color,
+                borderBottomColor: promo.color,
+                height: 48,
+              }}
+            />
+          </ClayCard>
+        ))
+        )}
 
-        {filteredPromotions.length === 0 && (
+        {!isLoading && filteredPromotions.length === 0 && (
           <View style={styles.emptyContainer}>
-            <Ionicons name="gift-outline" size={64} color={TEXT_GRAY} />
-            <Text style={styles.emptyTitle}>Tidak Ada Promo</Text>
-            <Text style={styles.emptyText}>
-              Belum ada promo di kategori ini. Coba kategori lain!
-            </Text>
+            <Ionicons name="gift-outline" size={64} color={colors.onSurfaceVariant} />
+            <Text style={[styles.emptyTitle, { color: colors.onSurface }]}>{t('promotion.emptyTitle')}</Text>
+            <Text style={[styles.emptyText, { color: colors.onSurfaceVariant }]}>{t('promotion.emptyText')}</Text>
           </View>
         )}
       </ScrollView>
@@ -273,33 +230,11 @@ export const PromotionScreen = ({ navigation }: any) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: GRAY_LIGHT,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: WHITE,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
   },
   categoryScroll: {
-    backgroundColor: WHITE,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
   },
   categoryContainer: {
-    paddingHorizontal: 20,
     paddingVertical: 12,
   },
   categoryButton: {
@@ -307,36 +242,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: GRAY_LIGHT,
     marginRight: 8,
   },
-  categoryButtonActive: {
-    backgroundColor: PRIMARY,
-  },
   categoryButtonText: {
-    fontSize: 14,
     fontWeight: '600',
-    color: TEXT_GRAY,
     marginLeft: 8,
   },
-  categoryButtonTextActive: {
-    color: WHITE,
+  promoList: {},
+  loadingState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
   },
-  promoList: {
-    padding: 20,
+  loadingStateText: {
+    marginTop: 12,
+    fontSize: 14,
   },
   promoCard: {
-    backgroundColor: WHITE,
-    borderRadius: 16,
     padding: 20,
-    marginBottom: 16,
     borderLeftWidth: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
   },
   promoHeader: {
     flexDirection: 'row',
@@ -347,31 +271,25 @@ const styles = StyleSheet.create({
   promoIcon: {
     width: 60,
     height: 60,
-    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   promoBadge: {
-    backgroundColor: '#EF4444',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 8,
   },
   promoBadgeText: {
-    color: WHITE,
     fontSize: 14,
     fontWeight: '700',
   },
   promoTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: TEXT_DARK,
     marginBottom: 8,
     lineHeight: 24,
   },
   promoDescription: {
     fontSize: 14,
-    color: TEXT_GRAY,
     lineHeight: 20,
     marginBottom: 16,
   },
@@ -385,19 +303,15 @@ const styles = StyleSheet.create({
   },
   promoMetaText: {
     fontSize: 13,
-    color: TEXT_GRAY,
     marginLeft: 8,
   },
   promoTerms: {
-    backgroundColor: GRAY_LIGHT,
     padding: 12,
-    borderRadius: 8,
     marginBottom: 16,
   },
   promoTermsTitle: {
     fontSize: 13,
     fontWeight: '600',
-    color: TEXT_DARK,
     marginBottom: 8,
   },
   promoTermItem: {
@@ -406,33 +320,17 @@ const styles = StyleSheet.create({
   },
   promoTermBullet: {
     fontSize: 13,
-    color: TEXT_GRAY,
     marginRight: 6,
   },
   promoTermText: {
     fontSize: 12,
-    color: TEXT_GRAY,
     flex: 1,
     lineHeight: 18,
   },
   promoTermMore: {
     fontSize: 12,
-    color: PRIMARY,
     fontWeight: '600',
     marginTop: 4,
-  },
-  claimButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 12,
-  },
-  claimButtonText: {
-    color: WHITE,
-    fontSize: 15,
-    fontWeight: '700',
-    marginLeft: 8,
   },
   emptyContainer: {
     alignItems: 'center',
@@ -442,13 +340,11 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: TEXT_DARK,
     marginTop: 16,
     marginBottom: 8,
   },
   emptyText: {
     fontSize: 14,
-    color: TEXT_GRAY,
     textAlign: 'center',
   },
 });

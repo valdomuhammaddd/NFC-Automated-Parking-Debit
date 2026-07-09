@@ -1,12 +1,12 @@
 /**
- * MARKIR - Auth Slice (With API Integration)
- * @author Valdo Muhammad
- * @description Redux slice untuk authentication dengan support backend API & mock fallback
+ * MARKIR - Auth Slice (Supabase Cloud)
+ * Authentication via Supabase Auth + RBAC from profiles table.
  */
 
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
+import { supabase } from '../../config/supabaseClient';
+import { fetchProfileByAuthId, mapProfileToUser } from '../../services/profileService';
 import { AuthState, User } from '../../data/types';
-import * as MarkirAPI from '../../data/api/markir-api';
 
 const initialState: AuthState = {
   user: null,
@@ -16,114 +16,100 @@ const initialState: AuthState = {
   isAuthenticated: false,
 };
 
-// =====================================================
-// Configuration: USE_BACKEND_API
-// Set to true when backend is ready, false for mock
-// =====================================================
-const USE_BACKEND_API = true; // ✅ Backend API activated!
+export const restoreSession = createAsyncThunk(
+  'auth/restoreSession',
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data: { session }, error } = await supabase.auth.getSession();
 
-// =====================================================
-// ASYNC THUNKS - Login with Email (HYBRID MODE)
-// =====================================================
+      if (error || !session) {
+        return rejectWithValue('No active session');
+      }
+
+      const profile = await fetchProfileByAuthId(session.user.id);
+      const user = mapProfileToUser(profile);
+
+      return { user, token: session.access_token };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Gagal memulihkan sesi';
+      return rejectWithValue(message);
+    }
+  }
+);
+
 export const loginWithEmail = createAsyncThunk(
   'auth/loginWithEmail',
   async ({ email, password }: { email: string; password: string }, { rejectWithValue }) => {
     try {
-      if (USE_BACKEND_API) {
-        // === BACKEND API MODE ===
-        console.log('🌐 [Auth] Using Backend API');
-        const response = await MarkirAPI.login(email, password);
-        
-        if (!response.success) {
-          return rejectWithValue(response.message || 'Login gagal');
-        }
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
-        // Set auth token for future requests
-        MarkirAPI.setAuthToken(response.data.token);
-
-        // Transform API response to app format
-        const user: User = {
-          id: response.data.user.user_id.toString(),
-          name: response.data.user.name,
-          email: response.data.user.email,
-          phone: response.data.user.phone || '',
-          role: response.data.user.role as 'admin' | 'user',
-          e_wallet_balance: response.data.user.saldo_ewallet,
-          balance: response.data.user.saldo_ewallet,
-          membership_status: 'ACTIVE',
-        };
-
-        return { user, token: response.data.token };
-      } else {
-        // === MOCK MODE (for development without backend) ===
-        console.log('🔧 [Auth] Using Mock Data');
-        await new Promise(resolve => setTimeout(resolve, 500)); // Simulate network delay
-
-        const mockUser = MOCK_USERS.find(u => u.email === email && u.password === password);
-        
-        if (!mockUser) {
-          return rejectWithValue('Email atau password salah');
-        }
-
-        // Generate mock token
-        const mockToken = `mock_token_${Date.now()}_${mockUser.user.id}`;
-
-        return { user: mockUser.user, token: mockToken };
+      if (error || !data.session) {
+        return rejectWithValue(error?.message ?? 'Email atau password salah');
       }
-    } catch (error: any) {
-      console.error('❌ [Auth] Login error:', error);
-      
-      if (error.response?.data?.message) {
-        return rejectWithValue(error.response.data.message);
-      }
-      
-      if (error.message.includes('Network Error') || error.code === 'ECONNREFUSED') {
-        return rejectWithValue('Tidak dapat terhubung ke server. Gunakan mock data.');
-      }
-      
-      return rejectWithValue('Terjadi kesalahan saat login');
+
+      const profile = await fetchProfileByAuthId(data.user.id);
+      const user = mapProfileToUser(profile);
+
+      return { user, token: data.session.access_token };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Terjadi kesalahan saat login';
+      return rejectWithValue(message);
     }
   }
 );
 
-// =====================================================
-// ASYNC THUNKS - Login with Google
-// =====================================================
+export const registerWithEmail = createAsyncThunk(
+  'auth/registerWithEmail',
+  async (
+    {
+      email,
+      password,
+      name,
+      phone,
+    }: { email: string; password: string; name: string; phone?: string },
+    { rejectWithValue }
+  ) => {
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { name, phone, role: 'user' },
+        },
+      });
+
+      if (error || !data.user) {
+        return rejectWithValue(error?.message ?? 'Registrasi gagal');
+      }
+
+      if (!data.session) {
+        return rejectWithValue(
+          'Registrasi berhasil. Silakan verifikasi email Anda sebelum login.'
+        );
+      }
+
+      const profile = await fetchProfileByAuthId(data.user.id);
+      const user = mapProfileToUser(profile);
+
+      return { user, token: data.session.access_token };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Terjadi kesalahan saat registrasi';
+      return rejectWithValue(message);
+    }
+  }
+);
+
 export const loginWithGoogle = createAsyncThunk(
   'auth/loginWithGoogle',
   async (_, { rejectWithValue }) => {
-    try {
-      if (USE_BACKEND_API) {
-        // TODO: Implement Google OAuth with backend
-        return rejectWithValue('Google login belum tersedia dengan backend');
-      } else {
-        // Mock Google login
-        await new Promise(resolve => setTimeout(resolve, 500));
-        
-        const googleMockUser: User = {
-          id: 'GOOGLE001',
-          name: 'Google User',
-          email: 'google@test.com',
-          phone: '081234567899',
-          role: 'user',
-          e_wallet_balance: 250000,
-          balance: 250000,
-          membership_status: 'ACTIVE',
-        };
-
-        const mockToken = `mock_token_google_${Date.now()}`;
-        return { user: googleMockUser, token: mockToken };
-      }
-    } catch (error: any) {
-      console.error('❌ [Auth] Google login error:', error);
-      return rejectWithValue('Terjadi kesalahan saat login dengan Google');
-    }
+    return rejectWithValue('Login Google belum tersedia. Gunakan email dan password.');
   }
 );
 
-// =====================================================
-// Auth Slice
-// =====================================================
+export const logoutUser = createAsyncThunk('auth/logoutUser', async () => {
+  await supabase.auth.signOut();
+});
+
 const authSlice = createSlice({
   name: 'auth',
   initialState,
@@ -133,8 +119,6 @@ const authSlice = createSlice({
       state.token = null;
       state.isAuthenticated = false;
       state.error = null;
-      MarkirAPI.clearAuthToken();
-      console.log('👋 [Auth] User logged out');
     },
     clearError: (state) => {
       state.error = null;
@@ -145,9 +129,35 @@ const authSlice = createSlice({
         state.user.e_wallet_balance = action.payload;
       }
     },
+    setAuthFromSession: (
+      state,
+      action: PayloadAction<{ user: User; token: string }>
+    ) => {
+      state.user = action.payload.user;
+      state.token = action.payload.token;
+      state.isAuthenticated = true;
+      state.error = null;
+    },
   },
   extraReducers: (builder) => {
-    // Login with Email
+    builder
+      .addCase(restoreSession.pending, (state) => {
+        state.isLoading = true;
+      })
+      .addCase(restoreSession.fulfilled, (state, action) => {
+        state.isLoading = false;
+        state.user = action.payload.user;
+        state.token = action.payload.token;
+        state.isAuthenticated = true;
+        state.error = null;
+      })
+      .addCase(restoreSession.rejected, (state) => {
+        state.isLoading = false;
+        state.user = null;
+        state.token = null;
+        state.isAuthenticated = false;
+      });
+
     builder
       .addCase(loginWithEmail.pending, (state) => {
         state.isLoading = true;
@@ -159,148 +169,50 @@ const authSlice = createSlice({
         state.token = action.payload.token;
         state.isAuthenticated = true;
         state.error = null;
-        console.log('✅ [Auth] Login successful:', action.payload.user.name);
       })
       .addCase(loginWithEmail.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
         state.isAuthenticated = false;
-        console.error('❌ [Auth] Login failed:', action.payload);
       });
 
-    // Login with Google
     builder
-      .addCase(loginWithGoogle.pending, (state) => {
+      .addCase(registerWithEmail.pending, (state) => {
         state.isLoading = true;
         state.error = null;
       })
-      .addCase(loginWithGoogle.fulfilled, (state, action) => {
+      .addCase(registerWithEmail.fulfilled, (state, action) => {
         state.isLoading = false;
         state.user = action.payload.user;
         state.token = action.payload.token;
         state.isAuthenticated = true;
         state.error = null;
-        console.log('✅ [Auth] Google login successful:', action.payload.user.name);
+      })
+      .addCase(registerWithEmail.rejected, (state, action) => {
+        state.isLoading = false;
+        state.error = action.payload as string;
+        state.isAuthenticated = false;
+      });
+
+    builder
+      .addCase(loginWithGoogle.pending, (state) => {
+        state.isLoading = true;
+        state.error = null;
       })
       .addCase(loginWithGoogle.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
         state.isAuthenticated = false;
       });
+
+    builder.addCase(logoutUser.fulfilled, (state) => {
+      state.user = null;
+      state.token = null;
+      state.isAuthenticated = false;
+      state.error = null;
+    });
   },
 });
 
-// =====================================================
-// Mock User Database (Fallback when backend not ready)
-// =====================================================
-const MOCK_USERS = [
-  // === ADMIN ACCOUNTS ===
-  {
-    email: 'admin@markir.com',
-    password: 'admin123',
-    user: {
-      id: 'ADM001',
-      name: 'Admin MARKIR',
-      email: 'admin@markir.com',
-      phone: '081234567890',
-      role: 'admin' as const,
-      e_wallet_balance: 1000000,
-      balance: 1000000,
-      membership_status: 'ACTIVE' as const,
-    }
-  },
-  {
-    email: 'superadmin@markir.com',
-    password: 'admin123',
-    user: {
-      id: 'ADM002',
-      name: 'Super Admin',
-      email: 'superadmin@markir.com',
-      phone: '081234567891',
-      role: 'admin' as const,
-      e_wallet_balance: 5000000,
-      balance: 5000000,
-      membership_status: 'ACTIVE' as const,
-    }
-  },
-  
-  // === USER ACCOUNTS ===
-  {
-    email: 'valdo@markir.com',
-    password: 'valdo123',
-    user: {
-      id: 'USR001',
-      name: 'Valdo Rinaldi',
-      email: 'valdo@markir.com',
-      phone: '081234567892',
-      role: 'user' as const,
-      e_wallet_balance: 500000,
-      balance: 500000,
-      membership_status: 'ACTIVE' as const,
-    }
-  },
-  {
-    email: 'dewi@gmail.com',
-    password: 'dewi123',
-    user: {
-      id: 'USR002',
-      name: 'Dewi Sartika',
-      email: 'dewi@gmail.com',
-      phone: '081234567893',
-      role: 'user' as const,
-      e_wallet_balance: 450000,
-      balance: 450000,
-      membership_status: 'ACTIVE' as const,
-    }
-  },
-  {
-    email: 'user1@test.com',
-    password: 'user123',
-    user: {
-      id: 'USR003',
-      name: 'Test User 1',
-      email: 'user1@test.com',
-      phone: '081234567894',
-      role: 'user' as const,
-      e_wallet_balance: 100000,
-      balance: 100000,
-      membership_status: 'ACTIVE' as const,
-    }
-  },
-  {
-    email: 'user2@test.com',
-    password: 'user123',
-    user: {
-      id: 'USR004',
-      name: 'Test User 2',
-      email: 'user2@test.com',
-      phone: '081234567895',
-      role: 'user' as const,
-      e_wallet_balance: 85000,
-      balance: 85000,
-      membership_status: 'ACTIVE' as const,
-    }
-  },
-  {
-    email: 'user3@test.com',
-    password: 'user123',
-    user: {
-      id: 'USR005',
-      name: 'Test User 3',
-      email: 'user3@test.com',
-      phone: '081234567896',
-      role: 'user' as const,
-      e_wallet_balance: 75000,
-      balance: 75000,
-      membership_status: 'ACTIVE' as const,
-    }
-  },
-];
-
-export const { logout, clearError, updateUserBalance } = authSlice.actions;
+export const { logout, clearError, updateUserBalance, setAuthFromSession } = authSlice.actions;
 export default authSlice.reducer;
-
-// =====================================================
-// HELPER: Check if using backend API
-// =====================================================
-export const isUsingBackendAPI = () => USE_BACKEND_API;

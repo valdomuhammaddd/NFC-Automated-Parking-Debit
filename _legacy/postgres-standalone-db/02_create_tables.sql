@@ -127,6 +127,21 @@ CREATE INDEX idx_promotions_code ON promotions(code);
 CREATE INDEX idx_promotions_is_active ON promotions(is_active);
 
 -- =====================================================
+-- 7. APP_CONFIG TABLE (Remote Config — key/value)
+-- =====================================================
+CREATE TABLE app_config (
+    key VARCHAR(100) PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO app_config (key, value) VALUES
+    ('parking_tariff', '3000'),
+    ('maintenance_mode', 'false'),
+    ('min_topup_amount', '10000')
+ON CONFLICT (key) DO NOTHING;
+
+-- =====================================================
 -- FUNCTIONS & TRIGGERS
 -- =====================================================
 

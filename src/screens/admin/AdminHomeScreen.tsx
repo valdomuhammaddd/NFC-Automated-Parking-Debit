@@ -1,6 +1,6 @@
 /**
  * MARKIR - Modern Admin Dashboard
- * @author Valdo Muhammad  
+ * @author Valdo Muhammad
  * @description Beautiful admin dashboard with modern gradient UI
  */
 
@@ -16,92 +16,138 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, fontSize } from '../../theme';
+import { useTranslation } from 'react-i18next';
 import { useAppSelector, useAppDispatch } from '../../redux/hooks';
-import { logout } from '../../redux/slices/authSlice';
+import { logoutUser } from '../../redux/slices/authSlice_api';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { AdminStackParamList } from '../../data/types';
+import { useTheme } from '../../theme/ThemeContext';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { MascotConeFAB } from '../../components/neo3d/MascotConeFAB';
+import { useAdminDashboardQuery } from '../../hooks/queries/useAdminDashboardQuery';
+import { MarkirSkeletonStatGrid } from '../../components/common/MarkirSkeleton';
 
 type AdminHomeScreenProps = {
   navigation: NativeStackNavigationProp<AdminStackParamList, 'AdminHome'>;
 };
 
 export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { colors, spacing, radius } = tokens;
+
   const dispatch = useAppDispatch();
   const { user } = useAppSelector((state) => state.auth);
   const { transactions } = useAppSelector((state) => state.transaction);
-
-  const todayTransactions = transactions.filter(
-    (t) => new Date(t.createdAt).toDateString() === new Date().toDateString()
+  const { data: dashboardTransactions, isPending: isDashboardPending } = useAdminDashboardQuery(
+    user?.id
   );
-  const totalToday = todayTransactions.reduce((sum, t) => sum + t.amount, 0);
-  const lunas = todayTransactions.filter((t) => t.status === 'completed').length;
+
+  const reduxTodayTransactions = transactions.filter(
+    (tx) => new Date(tx.createdAt).toDateString() === new Date().toDateString()
+  );
+
+  const todayTransactions =
+    dashboardTransactions !== undefined
+      ? dashboardTransactions.map((tx) => ({
+          id: tx.transaction_id.toString(),
+          userId: tx.user_id,
+          vehicleId: tx.nfc_uid,
+          locationId: tx.location ?? 'MARKIR',
+          type: 'parking' as const,
+          amount: Number(tx.amount_charged),
+          status:
+            tx.status_bayar === 'LUNAS'
+              ? ('completed' as const)
+              : tx.status_bayar === 'TERTUNGGAK'
+                ? ('failed' as const)
+                : ('pending' as const),
+          paymentMethod: 'NFC',
+          createdAt: tx.timestamp || tx.created_at,
+        }))
+      : reduxTodayTransactions;
+
+  const showStatsSkeleton = isDashboardPending && dashboardTransactions === undefined;
+  const totalToday = todayTransactions.reduce((sum, tx) => sum + tx.amount, 0);
+  const lunas = todayTransactions.filter((tx) => tx.status === 'completed').length;
   const tunggakan = todayTransactions.filter(
-    (t) => t.status === 'pending' || t.status === 'failed'
+    (tx) => tx.status === 'pending' || tx.status === 'failed'
   ).length;
 
   const handleLogout = () => {
-    Alert.alert('Konfirmasi Logout', 'Apakah Anda yakin ingin keluar?', [
-      { text: 'Batal', style: 'cancel' },
-      { text: 'Keluar', onPress: () => dispatch(logout()), style: 'destructive' },
+    Alert.alert(t('admin.logoutTitle'), t('admin.logoutConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.logout'), onPress: () => dispatch(logoutUser()), style: 'destructive' },
     ]);
   };
 
   const managementMenus = [
     {
       id: 1,
-      title: 'Kelola Promosi',
-      subtitle: 'Tambah, edit, hapus',
+      title: t('admin.managePromotions'),
+      subtitle: t('admin.managePromotionsSub'),
       icon: 'pricetag',
       gradient: ['#FF6B6B', '#EE5A6F'],
       onPress: () => (navigation as any).navigate('ManagePromotions'),
     },
     {
       id: 2,
-      title: 'Kelola User',
-      subtitle: 'Manage akun user',
+      title: t('admin.manageUsers'),
+      subtitle: t('admin.manageUsersSub'),
       icon: 'people',
       gradient: ['#4ECDC4', '#44A08D'],
-      onPress: () => Alert.alert('Kelola User', 'Fitur sedang dalam pengembangan'),
+      onPress: () => Alert.alert(t('admin.manageUsers'), t('admin.manageUsersSoon')),
     },
     {
       id: 3,
-      title: 'Transaksi',
-      subtitle: 'Lihat riwayat',
+      title: t('admin.manageTransactions'),
+      subtitle: t('admin.manageTransactionsSub'),
       icon: 'receipt',
       gradient: ['#45B7D1', '#3A9FBC'],
       onPress: () =>
-        Alert.alert('Kelola Transaksi', 'Total: ' + transactions.length + ' transaksi'),
+        Alert.alert(
+          t('admin.manageTransactions'),
+          t('admin.manageTransactionsCount', { count: transactions.length })
+        ),
     },
     {
       id: 4,
-      title: 'Kendaraan',
-      subtitle: 'Data kendaraan',
+      title: t('admin.manageVehicles'),
+      subtitle: t('admin.manageVehiclesSub'),
       icon: 'car',
       gradient: ['#96CEB4', '#7CB342'],
-      onPress: () => Alert.alert('Kelola Kendaraan', 'Fitur sedang dalam pengembangan'),
+      onPress: () => Alert.alert(t('admin.manageVehicles'), t('admin.manageVehiclesSoon')),
     },
   ];
 
   return (
-    <View style={styles.container}>
-      {/* Gradient Header */}
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
       <LinearGradient
-        colors={['#0077B6', '#00A8E8', '#0096C7']}
+        colors={[colors.marineBlue, colors.primaryContainer, colors.primaryDark]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.headerGradient}
       >
         <SafeAreaView edges={['top']}>
-          <View style={styles.headerContent}>
+          <View style={[styles.headerContent, { paddingHorizontal: spacing.lg }]}>
             <View style={styles.headerTop}>
               <View style={styles.headerLeft}>
-                <View style={styles.avatarContainer}>
-                  <Ionicons name="shield-checkmark" size={28} color="#FFD700" />
+                <MascotConeFAB size={44} />
+                <View
+                  style={[
+                    styles.avatarContainer,
+                    {
+                      marginLeft: spacing.sm,
+                      marginRight: spacing.md,
+                      borderColor: 'rgba(255,255,255,0.3)',
+                    },
+                  ]}
+                >
+                  <Ionicons name="shield-checkmark" size={28} color={colors.warning} />
                 </View>
-                <View>
-                  <Text style={styles.greeting}>Welcome Back 👋</Text>
-                  <Text style={styles.userName}>{user?.name}</Text>
+                <View style={styles.headerTextBlock}>
+                  <Text style={styles.greeting}>{t('admin.greeting')}</Text>
+                  <Text style={[styles.userName, { color: colors.white }]}>{user?.name}</Text>
                 </View>
               </View>
               <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
@@ -109,78 +155,111 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
               </TouchableOpacity>
             </View>
 
-            {/* Stats Cards */}
-            <View style={styles.statsContainer}>
-              <View style={styles.statsRow}>
-                <View style={styles.statCard}>
-                  <View style={styles.statIconWrapper}>
-                    <Ionicons name="cash-outline" size={24} color="#4CAF50" />
+            <View style={[styles.statsContainer, { marginTop: spacing.sm }]}>
+              {showStatsSkeleton ? (
+                <MarkirSkeletonStatGrid />
+              ) : (
+              <>
+              <View style={[styles.statsRow, { marginBottom: spacing.md }]}>
+                <ClayCard style={[styles.statCard, { marginHorizontal: spacing.xs }]}>
+                  <View style={[styles.statIconWrapper, { backgroundColor: colors.surfaceContainerLow }]}>
+                    <Ionicons name="cash-outline" size={24} color={colors.success} />
                   </View>
-                  <Text style={styles.statValue}>Rp {(totalToday / 1000).toFixed(0)}K</Text>
-                  <Text style={styles.statLabel}>Pendapatan</Text>
-                </View>
+                  <Text style={[styles.statValue, { color: colors.onSurface }]}>
+                    {t('common.currency')} {(totalToday / 1000).toFixed(0)}K
+                  </Text>
+                  <Text style={[styles.statLabel, { color: colors.onSurfaceVariant }]}>
+                    {t('admin.revenue')}
+                  </Text>
+                </ClayCard>
 
-                <View style={styles.statCard}>
-                  <View style={[styles.statIconWrapper, { backgroundColor: '#E8F5E9' }]}>
-                    <Ionicons name="checkmark-circle-outline" size={24} color="#4CAF50" />
+                <ClayCard style={[styles.statCard, { marginHorizontal: spacing.xs }]}>
+                  <View
+                    style={[
+                      styles.statIconWrapper,
+                      { backgroundColor: `${colors.success}20` },
+                    ]}
+                  >
+                    <Ionicons name="checkmark-circle-outline" size={24} color={colors.success} />
                   </View>
-                  <Text style={[styles.statValue, { color: '#4CAF50' }]}>{lunas}</Text>
-                  <Text style={styles.statLabel}>Lunas</Text>
-                </View>
+                  <Text style={[styles.statValue, { color: colors.success }]}>{lunas}</Text>
+                  <Text style={[styles.statLabel, { color: colors.onSurfaceVariant }]}>
+                    {t('admin.paid')}
+                  </Text>
+                </ClayCard>
               </View>
 
               <View style={styles.statsRow}>
-                <View style={styles.statCard}>
-                  <View style={[styles.statIconWrapper, { backgroundColor: '#FFEBEE' }]}>
-                    <Ionicons name="alert-circle-outline" size={24} color="#F44336" />
+                <ClayCard style={[styles.statCard, { marginHorizontal: spacing.xs }]}>
+                  <View
+                    style={[
+                      styles.statIconWrapper,
+                      { backgroundColor: `${colors.error}15` },
+                    ]}
+                  >
+                    <Ionicons name="alert-circle-outline" size={24} color={colors.error} />
                   </View>
-                  <Text style={[styles.statValue, { color: '#F44336' }]}>{tunggakan}</Text>
-                  <Text style={styles.statLabel}>Tunggakan</Text>
-                </View>
+                  <Text style={[styles.statValue, { color: colors.error }]}>{tunggakan}</Text>
+                  <Text style={[styles.statLabel, { color: colors.onSurfaceVariant }]}>
+                    {t('admin.outstanding')}
+                  </Text>
+                </ClayCard>
 
-                <View style={styles.statCard}>
-                  <View style={[styles.statIconWrapper, { backgroundColor: '#E3F2FD' }]}>
-                    <Ionicons name="receipt-outline" size={24} color="#2196F3" />
+                <ClayCard style={[styles.statCard, { marginHorizontal: spacing.xs }]}>
+                  <View
+                    style={[
+                      styles.statIconWrapper,
+                      { backgroundColor: `${colors.primaryContainer}20` },
+                    ]}
+                  >
+                    <Ionicons name="receipt-outline" size={24} color={colors.primaryContainer} />
                   </View>
-                  <Text style={[styles.statValue, { color: '#2196F3' }]}>
+                  <Text style={[styles.statValue, { color: colors.primaryContainer }]}>
                     {todayTransactions.length}
                   </Text>
-                  <Text style={styles.statLabel}>Transaksi</Text>
-                </View>
+                  <Text style={[styles.statLabel, { color: colors.onSurfaceVariant }]}>
+                    {t('admin.transactions')}
+                  </Text>
+                </ClayCard>
               </View>
+              </>
+              )}
             </View>
           </View>
         </SafeAreaView>
       </LinearGradient>
 
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        {/* Management Section */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Manajemen Data</Text>
-            <Text style={styles.sectionSubtitle}>Kelola semua data aplikasi</Text>
+        <View style={[styles.section, { paddingHorizontal: spacing.lg, marginTop: spacing.lg }]}>
+          <View style={[styles.sectionHeader, { marginBottom: spacing.md }]}>
+            <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>
+              {t('admin.managementTitle')}
+            </Text>
+            <Text style={[styles.sectionSubtitle, { color: colors.onSurfaceVariant }]}>
+              {t('admin.managementSubtitle')}
+            </Text>
           </View>
 
-          <View style={styles.managementGrid}>
+          <View style={[styles.managementGrid, { marginHorizontal: -spacing.xs }]}>
             {managementMenus.map((menu) => (
               <TouchableOpacity
                 key={menu.id}
-                style={styles.managementCard}
+                style={[styles.managementCard, { padding: spacing.xs }]}
                 onPress={menu.onPress}
                 activeOpacity={0.8}
               >
                 <LinearGradient
-                  colors={menu.gradient as any}
+                  colors={menu.gradient as [string, string]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={styles.managementCardGradient}
+                  style={[styles.managementCardGradient, { borderRadius: radius.lg, padding: spacing.lg }]}
                 >
                   <View style={styles.managementIconContainer}>
-                    <Ionicons name={menu.icon as any} size={32} color="#FFFFFF" />
+                    <Ionicons name={menu.icon as keyof typeof Ionicons.glyphMap} size={32} color={colors.white} />
                   </View>
-                  <Text style={styles.managementTitle}>{menu.title}</Text>
+                  <Text style={[styles.managementTitle, { color: colors.white }]}>{menu.title}</Text>
                   <Text style={styles.managementSubtitle}>{menu.subtitle}</Text>
-                  <View style={styles.arrowContainer}>
+                  <View style={[styles.arrowContainer, { bottom: spacing.md, right: spacing.md }]}>
                     <Ionicons name="arrow-forward" size={20} color="rgba(255,255,255,0.8)" />
                   </View>
                 </LinearGradient>
@@ -189,15 +268,18 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
           </View>
         </View>
 
-        {/* NFC Operations */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Operasi NFC</Text>
-            <Text style={styles.sectionSubtitle}>Scan & Write tag NFC</Text>
+        <View style={[styles.section, { paddingHorizontal: spacing.lg, marginTop: spacing.lg }]}>
+          <View style={[styles.sectionHeader, { marginBottom: spacing.md }]}>
+            <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>
+              {t('admin.nfcOpsTitle')}
+            </Text>
+            <Text style={[styles.sectionSubtitle, { color: colors.onSurfaceVariant }]}>
+              {t('admin.nfcOpsSubtitle')}
+            </Text>
           </View>
 
           <TouchableOpacity
-            style={styles.nfcCard}
+            style={[styles.nfcCard, { marginBottom: spacing.md, borderRadius: radius.lg }]}
             onPress={() => navigation.navigate('RegistrasiMotor')}
             activeOpacity={0.9}
           >
@@ -205,15 +287,15 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
               colors={['#4facfe', '#00f2fe']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={styles.nfcCardGradient}
+              style={[styles.nfcCardGradient, { padding: spacing.lg }]}
             >
               <View style={styles.nfcLeft}>
                 <View style={styles.nfcIconBg}>
                   <Ionicons name="bicycle-outline" size={28} color="#4facfe" />
                 </View>
                 <View>
-                  <Text style={styles.nfcTitle}>Registrasi Motor</Text>
-                  <Text style={styles.nfcSubtitle}>Form registrasi manual</Text>
+                  <Text style={[styles.nfcTitle, { color: colors.white }]}>{t('admin.regMotor')}</Text>
+                  <Text style={styles.nfcSubtitle}>{t('admin.regMotorSub')}</Text>
                 </View>
               </View>
               <Ionicons name="chevron-forward" size={28} color="rgba(255,255,255,0.9)" />
@@ -221,7 +303,7 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.nfcCard}
+            style={[styles.nfcCard, { marginBottom: spacing.md, borderRadius: radius.lg }]}
             onPress={() => navigation.navigate('Penagihan')}
             activeOpacity={0.9}
           >
@@ -229,15 +311,15 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
               colors={['#667eea', '#764ba2']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={styles.nfcCardGradient}
+              style={[styles.nfcCardGradient, { padding: spacing.lg }]}
             >
               <View style={styles.nfcLeft}>
                 <View style={styles.nfcIconBg}>
                   <Ionicons name="scan-outline" size={28} color="#667eea" />
                 </View>
                 <View>
-                  <Text style={styles.nfcTitle}>Scan NFC Parkir</Text>
-                  <Text style={styles.nfcSubtitle}>Scan tag untuk proses bayar</Text>
+                  <Text style={[styles.nfcTitle, { color: colors.white }]}>{t('admin.scanParking')}</Text>
+                  <Text style={styles.nfcSubtitle}>{t('admin.scanParkingSub')}</Text>
                 </View>
               </View>
               <Ionicons name="chevron-forward" size={28} color="rgba(255,255,255,0.9)" />
@@ -245,7 +327,7 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.nfcCard}
+            style={[styles.nfcCard, { marginBottom: spacing.md, borderRadius: radius.lg }]}
             onPress={() => navigation.navigate('WriteNFC')}
             activeOpacity={0.9}
           >
@@ -253,15 +335,15 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
               colors={['#f093fb', '#f5576c']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={styles.nfcCardGradient}
+              style={[styles.nfcCardGradient, { padding: spacing.lg }]}
             >
               <View style={styles.nfcLeft}>
                 <View style={styles.nfcIconBg}>
                   <Ionicons name="create-outline" size={28} color="#f093fb" />
                 </View>
                 <View>
-                  <Text style={styles.nfcTitle}>Tulis Tag NFC</Text>
-                  <Text style={styles.nfcSubtitle}>Daftarkan kendaraan baru</Text>
+                  <Text style={[styles.nfcTitle, { color: colors.white }]}>{t('admin.writeNfc')}</Text>
+                  <Text style={styles.nfcSubtitle}>{t('admin.writeNfcSub')}</Text>
                 </View>
               </View>
               <Ionicons name="chevron-forward" size={28} color="rgba(255,255,255,0.9)" />
@@ -269,23 +351,35 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
           </TouchableOpacity>
         </View>
 
-        {/* Recent Transactions */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Transaksi Terbaru</Text>
-            <Text style={styles.sectionSubtitle}>Hari ini</Text>
+        <View style={[styles.section, { paddingHorizontal: spacing.lg, marginTop: spacing.lg }]}>
+          <View style={[styles.sectionHeader, { marginBottom: spacing.md }]}>
+            <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>
+              {t('admin.recentTransactions')}
+            </Text>
+            <Text style={[styles.sectionSubtitle, { color: colors.onSurfaceVariant }]}>
+              {t('admin.today')}
+            </Text>
           </View>
 
-          <View style={styles.transactionsCard}>
+          <ClayCard style={styles.transactionsCard}>
             {todayTransactions.slice(0, 5).map((transaction, index) => (
-              <View key={index} style={styles.transactionItem}>
+              <View
+                key={index}
+                style={[
+                  styles.transactionItem,
+                  { padding: spacing.lg, borderBottomColor: colors.outlineVariant },
+                ]}
+              >
                 <View style={styles.transactionLeft}>
                   <View
                     style={[
                       styles.transactionIconBg,
                       {
+                        marginRight: spacing.md,
                         backgroundColor:
-                          transaction.status === 'completed' ? '#E8F5E9' : '#FFEBEE',
+                          transaction.status === 'completed'
+                            ? `${colors.success}20`
+                            : `${colors.error}15`,
                       },
                     ]}
                   >
@@ -294,12 +388,14 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
                         transaction.status === 'completed' ? 'checkmark-circle' : 'alert-circle'
                       }
                       size={24}
-                      color={transaction.status === 'completed' ? '#4CAF50' : '#F44336'}
+                      color={transaction.status === 'completed' ? colors.success : colors.error}
                     />
                   </View>
                   <View>
-                    <Text style={styles.transactionTag}>{transaction.locationId || 'Location'}</Text>
-                    <Text style={styles.transactionTime}>
+                    <Text style={[styles.transactionTag, { color: colors.onSurface }]}>
+                      {transaction.locationId || 'Location'}
+                    </Text>
+                    <Text style={[styles.transactionTime, { color: colors.onSurfaceVariant }]}>
                       {new Date(transaction.createdAt).toLocaleTimeString('id-ID', {
                         hour: '2-digit',
                         minute: '2-digit',
@@ -308,30 +404,31 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
                   </View>
                 </View>
                 <View style={styles.transactionRight}>
-                  <Text style={styles.transactionAmount}>
+                  <Text style={[styles.transactionAmount, { color: colors.onSurface }]}>
                     {transaction.amount === 0
-                      ? 'GRATIS'
-                      : `Rp ${transaction.amount.toLocaleString('id-ID')}`}
+                      ? t('admin.free')
+                      : `${t('common.currency')} ${transaction.amount.toLocaleString('id-ID')}`}
                   </Text>
                   <View
                     style={[
                       styles.statusBadge,
                       {
+                        paddingHorizontal: spacing.sm,
                         backgroundColor:
                           transaction.status === 'completed'
-                            ? '#4CAF50'
+                            ? colors.success
                             : transaction.status === 'pending'
-                            ? '#FF9800'
-                            : '#F44336',
+                              ? colors.warning
+                              : colors.error,
                       },
                     ]}
                   >
-                    <Text style={styles.statusText}>
+                    <Text style={[styles.statusText, { color: colors.white }]}>
                       {transaction.status === 'completed'
-                        ? 'LUNAS'
+                        ? t('admin.statusPaid')
                         : transaction.status === 'pending'
-                        ? 'PENDING'
-                        : 'GAGAL'}
+                          ? t('admin.statusPending')
+                          : t('admin.statusFailed')}
                     </Text>
                   </View>
                 </View>
@@ -339,27 +436,43 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
             ))}
 
             {todayTransactions.length === 0 && (
-              <View style={styles.emptyState}>
-                <View style={styles.emptyIconBg}>
-                  <Ionicons name="receipt-outline" size={48} color="#B0BEC5" />
+              <View style={[styles.emptyState, { paddingVertical: spacing.xl }]}>
+                <View
+                  style={[
+                    styles.emptyIconBg,
+                    { marginBottom: spacing.md, backgroundColor: colors.surfaceContainerLow },
+                  ]}
+                >
+                  <Ionicons name="receipt-outline" size={48} color={colors.muted} />
                 </View>
-                <Text style={styles.emptyText}>Belum ada transaksi hari ini</Text>
-                <Text style={styles.emptySubtext}>Transaksi akan muncul di sini</Text>
+                <Text style={[styles.emptyText, { color: colors.onSurface, marginBottom: spacing.xs }]}>
+                  {t('admin.emptyTransactions')}
+                </Text>
+                <Text style={[styles.emptySubtext, { color: colors.onSurfaceVariant }]}>
+                  {t('admin.emptyTransactionsSub')}
+                </Text>
               </View>
             )}
-          </View>
+          </ClayCard>
         </View>
 
-        {/* About Button */}
-        <View style={styles.section}>
+        <View style={[styles.section, { paddingHorizontal: spacing.lg, marginTop: spacing.lg }]}>
           <TouchableOpacity
-            style={styles.aboutButton}
             onPress={() => navigation.navigate('About')}
             activeOpacity={0.8}
           >
-            <Ionicons name="information-circle-outline" size={24} color={colors.primary} />
-            <Text style={styles.aboutButtonText}>Tentang Aplikasi</Text>
-            <Ionicons name="chevron-forward" size={24} color={colors.textSecondary} />
+            <ClayCard style={[styles.aboutButton, { padding: spacing.lg }]}>
+              <Ionicons name="information-circle-outline" size={24} color={colors.primary} />
+              <Text
+                style={[
+                  styles.aboutButtonText,
+                  { color: colors.onSurface, marginLeft: spacing.md },
+                ]}
+              >
+                {t('admin.aboutApp')}
+              </Text>
+              <Ionicons name="chevron-forward" size={24} color={colors.onSurfaceVariant} />
+            </ClayCard>
           </TouchableOpacity>
         </View>
 
@@ -372,24 +485,24 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F7FA',
   },
   headerGradient: {
-    paddingBottom: spacing.xl,
+    paddingBottom: 32,
   },
-  headerContent: {
-    paddingHorizontal: spacing.lg,
-  },
+  headerContent: {},
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: spacing.md,
-    marginBottom: spacing.lg,
+    paddingTop: 16,
+    marginBottom: 24,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+  },
+  headerTextBlock: {
     flex: 1,
   },
   avatarContainer: {
@@ -399,19 +512,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.2)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: spacing.md,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.3)',
   },
   greeting: {
-    fontSize: fontSize.sm,
+    fontSize: 12,
     color: 'rgba(255,255,255,0.9)',
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   userName: {
-    fontSize: fontSize.xl,
+    fontSize: 20,
     fontWeight: '700',
-    color: colors.white,
   },
   logoutBtn: {
     width: 48,
@@ -421,77 +531,52 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  statsContainer: {
-    marginTop: spacing.sm,
-  },
+  statsContainer: {},
   statsRow: {
     flexDirection: 'row',
-    marginBottom: spacing.md,
   },
   statCard: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    borderRadius: 16,
-    padding: spacing.lg,
-    marginHorizontal: spacing.xs,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 6,
+    padding: 24,
   },
   statIconWrapper: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FFF9C4',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: 8,
   },
   statValue: {
-    fontSize: fontSize.xxl,
+    fontSize: 24,
     fontWeight: '700',
-    color: colors.text,
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   statLabel: {
-    fontSize: fontSize.xs,
-    color: colors.textSecondary,
+    fontSize: 12,
   },
   scrollView: {
     flex: 1,
   },
-  section: {
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.lg,
-  },
-  sectionHeader: {
-    marginBottom: spacing.md,
-  },
+  section: {},
+  sectionHeader: {},
   sectionTitle: {
-    fontSize: fontSize.xl,
+    fontSize: 20,
     fontWeight: '700',
-    color: colors.text,
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   sectionSubtitle: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
+    fontSize: 14,
   },
   managementGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginHorizontal: -spacing.xs,
   },
   managementCard: {
     width: '50%',
-    padding: spacing.xs,
   },
   managementCardGradient: {
-    borderRadius: 20,
-    padding: spacing.lg,
     minHeight: 140,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
@@ -506,27 +591,22 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.3)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: spacing.md,
+    marginBottom: 16,
   },
   managementTitle: {
-    fontSize: fontSize.md,
+    fontSize: 16,
     fontWeight: '700',
-    color: colors.white,
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   managementSubtitle: {
-    fontSize: fontSize.sm,
+    fontSize: 14,
     color: 'rgba(255,255,255,0.9)',
-    marginBottom: spacing.sm,
+    marginBottom: 8,
   },
   arrowContainer: {
     position: 'absolute',
-    bottom: spacing.md,
-    right: spacing.md,
   },
   nfcCard: {
-    marginBottom: spacing.md,
-    borderRadius: 16,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -538,7 +618,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: spacing.lg,
   },
   nfcLeft: {
     flexDirection: 'row',
@@ -552,35 +631,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.95)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: spacing.md,
+    marginRight: 16,
   },
   nfcTitle: {
-    fontSize: fontSize.md,
+    fontSize: 16,
     fontWeight: '700',
-    color: colors.white,
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   nfcSubtitle: {
-    fontSize: fontSize.sm,
+    fontSize: 14,
     color: 'rgba(255,255,255,0.9)',
   },
   transactionsCard: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
   },
   transactionItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: spacing.lg,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
   },
   transactionLeft: {
     flexDirection: 'row',
@@ -593,77 +662,55 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: spacing.md,
   },
   transactionTag: {
-    fontSize: fontSize.md,
+    fontSize: 16,
     fontWeight: '600',
-    color: colors.text,
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   transactionTime: {
-    fontSize: fontSize.xs,
-    color: colors.textSecondary,
+    fontSize: 12,
   },
   transactionRight: {
     alignItems: 'flex-end',
   },
   transactionAmount: {
-    fontSize: fontSize.md,
+    fontSize: 16,
     fontWeight: '600',
-    color: colors.text,
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   statusBadge: {
-    paddingHorizontal: spacing.sm,
     paddingVertical: 4,
     borderRadius: 12,
   },
   statusText: {
-    fontSize: fontSize.xs,
+    fontSize: 12,
     fontWeight: '700',
-    color: colors.white,
   },
   emptyState: {
     alignItems: 'center',
-    paddingVertical: spacing.xxl,
   },
   emptyIconBg: {
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: '#F5F5F5',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: spacing.md,
   },
   emptyText: {
-    fontSize: fontSize.md,
+    fontSize: 16,
     fontWeight: '600',
-    color: colors.text,
-    marginBottom: spacing.xs,
   },
   emptySubtext: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
+    fontSize: 14,
   },
   aboutButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.white,
-    padding: spacing.lg,
-    borderRadius: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
   },
   aboutButtonText: {
     flex: 1,
-    fontSize: fontSize.md,
+    fontSize: 16,
     fontWeight: '600',
-    color: colors.text,
-    marginLeft: spacing.md,
   },
 });

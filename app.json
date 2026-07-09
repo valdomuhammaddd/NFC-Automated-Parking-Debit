@@ -35,9 +35,16 @@
       "favicon": "./assets/icon-test.png"
     },
     "extra": {
+      "sentryDsn": "",
+      "appEnv": "production",
       "eas": {
-        "projectId": "d8c49e3b-c5fe-4896-aafe-a36a3fd6c737"
+        "projectId": "ffdc6852-0b68-4701-a29e-d40d23dd8b4c"
       }
-    }
+    },
+    "plugins": [
+      "expo-localization",
+      "expo-font"
+    ],
+    "owner": "sayyid.abdillah"
   }
 }

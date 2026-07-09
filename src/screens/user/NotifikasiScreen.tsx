@@ -17,18 +17,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { Notification, NotificationType } from '../../types/notification';
-
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const GRAY_LIGHT = '#F5F5F5';
-const TEXT_DARK = '#171717';
-const TEXT_GRAY = '#757575';
-const SUCCESS = '#2ecc71';
-const WARNING = '#f39c12';
-const ERROR = '#e74c3c';
+import { useTheme } from '../../theme/ThemeContext';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { ClayCard } from '../../components/ui/ClayCard';
 
 export const NotifikasiScreen = ({ navigation }: any) => {
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { colors, spacing, typography } = tokens;
+
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([
@@ -95,47 +94,42 @@ export const NotifikasiScreen = ({ navigation }: any) => {
     });
 
     const sections = [];
-    if (today.length > 0) sections.push({ title: 'Hari Ini', data: today });
-    if (thisWeek.length > 0) sections.push({ title: 'Minggu Ini', data: thisWeek });
-    if (older.length > 0) sections.push({ title: 'Lebih Lama', data: older });
+    if (today.length > 0) sections.push({ title: t('notifications.today'), data: today });
+    if (thisWeek.length > 0) sections.push({ title: t('notifications.thisWeek'), data: thisWeek });
+    if (older.length > 0) sections.push({ title: t('notifications.older'), data: older });
 
     return sections;
   };
 
   const handleMarkAllRead = () => {
     Vibration.vibrate(50);
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    Alert.alert('Berhasil', 'Semua notifikasi ditandai sudah dibaca');
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    Alert.alert(t('common.success'), t('notifications.markAllReadSuccess'));
   };
 
   const handleToggleNotifications = (value: boolean) => {
     Vibration.vibrate(50);
     setNotificationsEnabled(value);
     Alert.alert(
-      value ? 'Notifikasi Diaktifkan' : 'Notifikasi Dinonaktifkan',
-      value 
-        ? 'Anda akan menerima notifikasi dari aplikasi'
-        : 'Anda tidak akan menerima notifikasi dari aplikasi'
+      value ? t('notifications.enabledTitle') : t('notifications.disabledTitle'),
+      value ? t('notifications.enabledBody') : t('notifications.disabledBody')
     );
   };
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    // Simulate refresh
     setTimeout(() => {
       setRefreshing(false);
-      Alert.alert('Berhasil', 'Notifikasi telah diperbarui');
+      Alert.alert(t('common.success'), t('notifications.refreshSuccess'));
     }, 1500);
   };
 
   const handleNotificationPress = (notification: Notification) => {
     Vibration.vibrate(50);
-    // Mark as read
-    setNotifications(prev =>
-      prev.map(n => (n.id === notification.id ? { ...n, read: true } : n))
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notification.id ? { ...n, read: true } : n))
     );
 
-    // Navigate based on type
     if (notification.type === 'warning' && notification.title.includes('Membership')) {
       navigation.navigate('StatusMembership');
     } else if (notification.type === 'info' && notification.title.includes('Promo')) {
@@ -146,14 +140,14 @@ export const NotifikasiScreen = ({ navigation }: any) => {
   const getIconConfig = (type: NotificationType) => {
     switch (type) {
       case 'success':
-        return { name: 'checkmark-circle' as const, color: SUCCESS };
+        return { name: 'checkmark-circle' as const, color: colors.success };
       case 'warning':
-        return { name: 'warning' as const, color: WARNING };
+        return { name: 'warning' as const, color: colors.warning };
       case 'error':
-        return { name: 'close-circle' as const, color: ERROR };
+        return { name: 'close-circle' as const, color: colors.error };
       case 'info':
       default:
-        return { name: 'information-circle' as const, color: PRIMARY };
+        return { name: 'information-circle' as const, color: colors.primaryContainer };
     }
   };
 
@@ -169,71 +163,99 @@ export const NotifikasiScreen = ({ navigation }: any) => {
 
     return (
       <TouchableOpacity
-        style={[styles.notificationCard, !item.read && styles.unreadCard]}
         onPress={() => handleNotificationPress(item)}
         activeOpacity={0.7}
       >
-        <View style={[styles.iconContainer, { backgroundColor: `${iconConfig.color}20` }]}>
-          <Ionicons name={iconConfig.name} size={24} color={iconConfig.color} />
-        </View>
-
-        <View style={styles.notificationContent}>
-          <View style={styles.titleRow}>
-            <Text style={styles.notificationTitle}>{item.title}</Text>
-            {!item.read && <View style={styles.unreadDot} />}
+        <View
+          style={[
+            styles.notificationRow,
+            {
+              backgroundColor: !item.read ? `${colors.primaryContainer}08` : colors.surface,
+              borderBottomColor: colors.outlineVariant,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.iconContainer,
+              { backgroundColor: `${iconConfig.color}20`, borderRadius: 24 },
+            ]}
+          >
+            <Ionicons name={iconConfig.name} size={24} color={iconConfig.color} />
           </View>
-          <Text style={styles.notificationMessage} numberOfLines={2}>
-            {item.message}
-          </Text>
-          <Text style={styles.timestamp}>{formatTimestamp(item.timestamp)}</Text>
+
+          <View style={styles.notificationContent}>
+            <View style={styles.titleRow}>
+              <Text style={[styles.notificationTitle, { color: colors.onSurface }]}>{item.title}</Text>
+              {!item.read && (
+                <View style={[styles.unreadDot, { backgroundColor: colors.primaryContainer }]} />
+              )}
+            </View>
+            <Text
+              style={[styles.notificationMessage, { color: colors.onSurfaceVariant }]}
+              numberOfLines={2}
+            >
+              {item.message}
+            </Text>
+            <Text style={[styles.timestamp, { color: colors.muted }]}>{formatTimestamp(item.timestamp)}</Text>
+          </View>
         </View>
       </TouchableOpacity>
     );
   };
 
   const renderSectionHeader = ({ section }: any) => (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>{section.title}</Text>
+    <View style={[styles.sectionHeader, { backgroundColor: colors.surface, paddingHorizontal: spacing.screenPadding }]}>
+      <Text style={[styles.sectionTitle, { color: colors.onSurfaceVariant, fontSize: typography.label.fontSize }]}>
+        {section.title}
+      </Text>
     </View>
   );
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={TEXT_DARK} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Notifikasi</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]} edges={['top']}>
+      <ScreenHeader
+        title={t('notifications.title')}
+        onBack={() => navigation.goBack()}
+      />
 
-      {/* Controls */}
-      <View style={styles.controlsSection}>
+      <ClayCard style={[styles.controlsSection, { marginHorizontal: spacing.screenPadding, marginTop: spacing.md, padding: spacing.md }]}>
         <View style={styles.controlRow}>
           <View style={styles.controlLeft}>
-            <Ionicons name="notifications" size={20} color={PRIMARY} />
-            <Text style={styles.controlLabel}>Notifikasi</Text>
+            <Ionicons name="notifications" size={20} color={colors.primaryContainer} />
+            <Text style={[styles.controlLabel, { color: colors.onSurface }]}>
+              {t('notifications.pushNotifications')}
+            </Text>
           </View>
           <Switch
             value={notificationsEnabled}
             onValueChange={handleToggleNotifications}
-            trackColor={{ false: '#D1D5DB', true: PRIMARY }}
-            thumbColor={WHITE}
+            trackColor={{ false: colors.outlineVariant, true: colors.primaryContainer }}
+            thumbColor={colors.white}
           />
         </View>
 
         {unreadCount > 0 && (
-          <TouchableOpacity style={styles.markAllButton} onPress={handleMarkAllRead}>
-            <Ionicons name="checkmark-done" size={18} color={PRIMARY} />
-            <Text style={styles.markAllText}>Tandai Sudah Dibaca Semua ({unreadCount})</Text>
+          <TouchableOpacity
+            style={[
+              styles.markAllButton,
+              {
+                borderColor: colors.primaryContainer,
+                backgroundColor: colors.surfaceContainerLow,
+              },
+            ]}
+            onPress={handleMarkAllRead}
+          >
+            <Ionicons name="checkmark-done" size={18} color={colors.primaryContainer} />
+            <Text style={[styles.markAllText, { color: colors.primaryContainer }]}>
+              {t('notifications.markAllReadCount', { count: unreadCount })}
+            </Text>
           </TouchableOpacity>
         )}
-      </View>
+      </ClayCard>
 
-      {/* Notifications List */}
       <SectionList
         sections={groupNotificationsByDate()}
         renderItem={renderNotificationItem}
@@ -245,16 +267,18 @@ export const NotifikasiScreen = ({ navigation }: any) => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            colors={[PRIMARY]}
-            tintColor={PRIMARY}
+            colors={[colors.primaryContainer]}
+            tintColor={colors.primaryContainer}
           />
         }
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Ionicons name="notifications-off-outline" size={80} color={TEXT_GRAY} />
-            <Text style={styles.emptyTitle}>Belum Ada Notifikasi</Text>
-            <Text style={styles.emptyText}>
-              Notifikasi akan muncul di sini
+            <Ionicons name="notifications-off-outline" size={80} color={colors.muted} />
+            <Text style={[styles.emptyTitle, { color: colors.onSurface, fontSize: typography.title.fontSize }]}>
+              {t('notifications.empty')}
+            </Text>
+            <Text style={[styles.emptyText, { color: colors.onSurfaceVariant }]}>
+              {t('notifications.emptyDescription')}
             </Text>
           </View>
         }
@@ -264,50 +288,11 @@ export const NotifikasiScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: WHITE,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: WHITE,
-    borderBottomWidth: 1,
-    borderBottomColor: GRAY_LIGHT,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
-  },
-  controlsSection: {
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: GRAY_LIGHT,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-  },
-  controlRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  controlLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  controlLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: TEXT_DARK,
-    marginLeft: 10,
-  },
+  container: { flex: 1 },
+  controlsSection: { marginBottom: 8 },
+  controlRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  controlLeft: { flexDirection: 'row', alignItems: 'center' },
+  controlLabel: { fontSize: 16, fontWeight: '600', marginLeft: 10 },
   markAllButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -315,96 +300,33 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    backgroundColor: WHITE,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: PRIMARY,
   },
-  markAllText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: PRIMARY,
-    marginLeft: 6,
-  },
-  listContent: {
-    paddingBottom: 20,
-  },
-  sectionHeader: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    backgroundColor: WHITE,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: TEXT_GRAY,
-    textTransform: 'uppercase',
-  },
-  notificationCard: {
+  markAllText: { fontSize: 14, fontWeight: '600', marginLeft: 6 },
+  listContent: { paddingBottom: 20 },
+  sectionHeader: { paddingVertical: 12 },
+  sectionTitle: { fontWeight: '700', textTransform: 'uppercase' },
+  notificationRow: {
     flexDirection: 'row',
-    backgroundColor: WHITE,
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: GRAY_LIGHT,
-  },
-  unreadCard: {
-    backgroundColor: 'rgba(0, 119, 182, 0.03)',
   },
   iconContainer: {
     width: 48,
     height: 48,
-    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 16,
   },
-  notificationContent: {
-    flex: 1,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  notificationTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    flex: 1,
-  },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: PRIMARY,
-    marginLeft: 8,
-  },
-  notificationMessage: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    lineHeight: 20,
-    marginBottom: 6,
-  },
-  timestamp: {
-    fontSize: 12,
-    color: TEXT_GRAY,
-  },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 100,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    textAlign: 'center',
-  },
+  notificationContent: { flex: 1 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
+  notificationTitle: { fontSize: 16, fontWeight: '700', flex: 1 },
+  unreadDot: { width: 8, height: 8, borderRadius: 4, marginLeft: 8 },
+  notificationMessage: { fontSize: 14, lineHeight: 20, marginBottom: 6 },
+  timestamp: { fontSize: 12 },
+  emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 100 },
+  emptyTitle: { fontWeight: '700', marginTop: 16, marginBottom: 8 },
+  emptyText: { fontSize: 14, textAlign: 'center' },
 });
