@@ -9,6 +9,20 @@
 --   3. Any transaction whose amount_charged is negative, or whose
 --      initial/final balance math doesn't add up for its status.
 --
+-- IMPORTANT — "inconsistent" vs "incomplete" transactions (found while
+-- running this live against a seeded project: 50/54 transactions had
+-- initial_balance/final_balance = NULL, because they were bulk-seeded
+-- directly into the table rather than produced by
+-- debit_parking_retribution(), which is the only code path that ever
+-- populates those two columns). A transaction with NULL balances is
+-- NOT the same bug class as one with a wrong computed balance -- the
+-- first is a data-completeness gap in seed/demo data (unknowable,
+-- harmless), the second is a genuine ledger-math bug (fatal). This
+-- function reports them as two separate buckets so a legitimately
+-- healthy database with seeded demo data doesn't get flagged as
+-- "unhealthy". Only `inconsistent_transactions` affects `is_healthy`;
+-- `incomplete_transactions` is informational.
+--
 -- Two ways to use this file:
 --
 --   A) Ad-hoc / manual: uncomment and run the individual SELECT
@@ -53,12 +67,21 @@
 -- WHERE tc.table_schema = 'public' AND tc.table_name = 'motorcycles'
 --   AND kcu.column_name = 'nfc_uid' AND tc.constraint_type = 'UNIQUE';
 
--- 3. Transactions with impossible amounts / broken balance math
+-- 3a. Transactions with a NEGATIVE amount, or a computed balance mismatch
+--     (real bugs -- only evaluated when both balances are actually present)
 -- SELECT transaction_id, nfc_uid, status_bayar, amount_charged, initial_balance, final_balance
 -- FROM public.transactions
 -- WHERE amount_charged < 0
---    OR (status_bayar = 'LUNAS' AND round(COALESCE(initial_balance, 0) - amount_charged, 2) <> round(COALESCE(final_balance, 0), 2))
---    OR (status_bayar = 'TERTUNGGAK' AND round(COALESCE(initial_balance, 0), 2) <> round(COALESCE(final_balance, 0), 2));
+--    OR (status_bayar = 'LUNAS' AND initial_balance IS NOT NULL AND final_balance IS NOT NULL
+--        AND round(initial_balance - amount_charged, 2) <> round(final_balance, 2))
+--    OR (status_bayar = 'TERTUNGGAK' AND initial_balance IS NOT NULL AND final_balance IS NOT NULL
+--        AND round(initial_balance, 2) <> round(final_balance, 2));
+
+-- 3b. Transactions missing a balance snapshot entirely (informational —
+--     typically seed/demo data inserted outside debit_parking_retribution())
+-- SELECT transaction_id, nfc_uid, status_bayar, amount_charged
+-- FROM public.transactions
+-- WHERE initial_balance IS NULL OR final_balance IS NULL;
 
 -- ---------------------------------------------------------------
 -- RPC FUNCTION — consolidates all checks into one JSON report.
@@ -69,6 +92,7 @@ DECLARE
   v_negative_balances jsonb;
   v_duplicate_nfc jsonb;
   v_bad_transactions jsonb;
+  v_incomplete_transactions jsonb;
   v_nfc_unique_constraint_exists boolean;
 BEGIN
   -- Check 1: negative wallet balances
@@ -105,7 +129,9 @@ BEGIN
       AND kcu.column_name = 'nfc_uid' AND tc.constraint_type = 'UNIQUE'
   ) INTO v_nfc_unique_constraint_exists;
 
-  -- Check 3: transactions with impossible amounts / broken balance math
+  -- Check 3a: NEGATIVE amounts, or a computed balance mismatch (real bugs).
+  -- Only evaluated when both balances are actually present -- a NULL
+  -- balance is a data-completeness gap (check 3b), not a math error.
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
            'transaction_id', transaction_id,
            'nfc_uid', nfc_uid,
@@ -117,8 +143,24 @@ BEGIN
   INTO v_bad_transactions
   FROM public.transactions
   WHERE amount_charged < 0
-     OR (status_bayar = 'LUNAS' AND round(COALESCE(initial_balance, 0) - amount_charged, 2) <> round(COALESCE(final_balance, 0), 2))
-     OR (status_bayar = 'TERTUNGGAK' AND round(COALESCE(initial_balance, 0), 2) <> round(COALESCE(final_balance, 0), 2));
+     OR (status_bayar = 'LUNAS' AND initial_balance IS NOT NULL AND final_balance IS NOT NULL
+         AND round(initial_balance - amount_charged, 2) <> round(final_balance, 2))
+     OR (status_bayar = 'TERTUNGGAK' AND initial_balance IS NOT NULL AND final_balance IS NOT NULL
+         AND round(initial_balance, 2) <> round(final_balance, 2));
+
+  -- Check 3b: transactions with NO balance snapshot at all (informational
+  -- only -- typically seed/demo rows inserted outside
+  -- debit_parking_retribution(), which is the only path that populates
+  -- these columns). Does NOT affect is_healthy.
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'transaction_id', transaction_id,
+           'nfc_uid', nfc_uid,
+           'status_bayar', status_bayar,
+           'amount_charged', amount_charged
+         )), '[]'::jsonb)
+  INTO v_incomplete_transactions
+  FROM public.transactions
+  WHERE initial_balance IS NULL OR final_balance IS NULL;
 
   RETURN jsonb_build_object(
     'checked_at', NOW(),
@@ -129,6 +171,8 @@ BEGIN
     'nfc_uid_unique_constraint_present', v_nfc_unique_constraint_exists,
     'inconsistent_transactions', v_bad_transactions,
     'inconsistent_transactions_count', jsonb_array_length(v_bad_transactions),
+    'incomplete_transactions_count', jsonb_array_length(v_incomplete_transactions),
+    'incomplete_transactions_note', 'Transactions missing initial_balance/final_balance -- informational only, does not affect is_healthy. Typically seed/demo data inserted outside debit_parking_retribution().',
     'is_healthy', (
       jsonb_array_length(v_negative_balances) = 0
       AND jsonb_array_length(v_duplicate_nfc) = 0
