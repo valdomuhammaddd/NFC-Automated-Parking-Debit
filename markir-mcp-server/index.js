@@ -26,6 +26,7 @@ dotenv.config({ path: join(__dirname, '.env') });
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
   console.error(
@@ -34,9 +35,43 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
   process.exit(1);
 }
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+const supabaseAnon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+
+// This server's tools query profiles/motorcycles/transactions directly —
+// tables that (correctly) have RLS policies keyed off auth.uid(). The anon
+// key alone has no logged-in session, so auth.uid() is NULL for every
+// query it makes, and none of those policies grant anon-level read access
+// (by design — see database/04_rls_policies.sql). Without a service role
+// key, EVERY tool below silently returns empty/zero results instead of an
+// error, which is a dangerous false-negative right before you rely on this
+// for a "the database is healthy" check.
+//
+// SUPABASE_SERVICE_ROLE_KEY bypasses RLS entirely and is meant exactly for
+// trusted server-side/dev tooling like this — never for a mobile app
+// bundle. Get it from Supabase Dashboard -> Project Settings -> API ->
+// "service_role" secret. Keep it in markir-mcp-server/.env ONLY (already
+// gitignored) — never commit it, never put it in the React Native app.
+const supabaseAdmin = SUPABASE_SERVICE_ROLE_KEY
+  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  : null;
+
+if (!supabaseAdmin) {
+  console.error(
+    '[markir-mcp-server] WARNING: SUPABASE_SERVICE_ROLE_KEY not set. All tools will run ' +
+      'against the anon key, which Row Level Security will silently reduce to empty results ' +
+      '(no error) for profiles/motorcycles/transactions. Add SUPABASE_SERVICE_ROLE_KEY to ' +
+      'markir-mcp-server/.env for accurate results — see README-MCP.md.'
+  );
+}
+
+// Every tool queries through `db` — the service-role client when available
+// (accurate, bypasses RLS as intended for this trusted dev-only tool),
+// falling back to the anon client with the caveat above.
+const db = supabaseAdmin ?? supabaseAnon;
 
 const server = new Server(
   { name: 'markir-db-inspector', version: '1.0.0' },
@@ -83,7 +118,7 @@ function mcpError(message, details) {
 }
 
 async function inspectWallet(nfcUid) {
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('motorcycles')
     .select(
       `
@@ -136,7 +171,7 @@ async function inspectWallet(nfcUid) {
 }
 
 async function auditLatestTransactions(limit) {
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('transactions')
     .select('nfc_uid, amount_charged, status_bayar, final_balance, timestamp')
     .order('timestamp', { ascending: false })
@@ -154,7 +189,7 @@ async function auditLatestTransactions(limit) {
 }
 
 async function verifyNfcRegistry(nfcUid) {
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('motorcycles')
     .select('*')
     .eq('nfc_uid', nfcUid.trim())
@@ -176,6 +211,51 @@ async function verifyNfcRegistry(nfcUid) {
     registered: true,
     nfc_uid: data.nfc_uid,
     vehicle: data,
+  };
+}
+
+async function runIntegrityCheck() {
+  if (!supabaseAdmin) {
+    throw new Error(
+      'run_integrity_check requires SUPABASE_SERVICE_ROLE_KEY — the underlying RPC ' +
+        '(public.run_integrity_check) has EXECUTE revoked from anon/authenticated on purpose ' +
+        '(see scripts/verify_integrity.sql), since it exposes cross-user financial data. ' +
+        'Add SUPABASE_SERVICE_ROLE_KEY to markir-mcp-server/.env.'
+    );
+  }
+
+  const { data, error } = await supabaseAdmin.rpc('run_integrity_check');
+
+  if (error) {
+    throw new Error(
+      `Supabase run_integrity_check failed: ${error.message}. Has scripts/verify_integrity.sql ` +
+        'been run against this Supabase project yet?'
+    );
+  }
+
+  return data;
+}
+
+async function getSystemStatus() {
+  const [motorcycles, profiles, lunas, tertunggak] = await Promise.all([
+    db.from('motorcycles').select('*', { count: 'exact', head: true }),
+    db.from('profiles').select('*', { count: 'exact', head: true }),
+    db.from('transactions').select('*', { count: 'exact', head: true }).eq('status_bayar', 'LUNAS'),
+    db.from('transactions').select('*', { count: 'exact', head: true }).eq('status_bayar', 'TERTUNGGAK'),
+  ]);
+
+  const firstError = [motorcycles, profiles, lunas, tertunggak].find((r) => r.error)?.error;
+  if (firstError) {
+    throw new Error(`Supabase get_system_status failed: ${firstError.message}`);
+  }
+
+  return {
+    checked_at: new Date().toISOString(),
+    using_service_role: Boolean(supabaseAdmin),
+    motorcycles_registered: motorcycles.count ?? 0,
+    users_registered: profiles.count ?? 0,
+    successful_transactions: lunas.count ?? 0,
+    pending_transactions: tertunggak.count ?? 0,
   };
 }
 
@@ -231,6 +311,24 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         required: ['nfc_uid'],
       },
     },
+    {
+      name: 'run_integrity_check',
+      description:
+        'Runs the public.run_integrity_check() RPC (defined in scripts/verify_integrity.sql) and ' +
+        'returns a consolidated report: negative wallet balances, nfc_uid rows bound to more than ' +
+        'one owner, whether the nfc_uid UNIQUE constraint still exists, and transactions with ' +
+        'impossible/inconsistent amounts. Includes an overall is_healthy boolean. Requires ' +
+        'SUPABASE_SERVICE_ROLE_KEY to be set (this RPC has EXECUTE revoked from anon/authenticated).',
+      inputSchema: { type: 'object', properties: {} },
+    },
+    {
+      name: 'get_system_status',
+      description:
+        'Returns current row counts for motorcycles, registered users (profiles), and successful ' +
+        '(LUNAS) vs pending (TERTUNGGAK) transactions — a quick "is the database alive and populated" ' +
+        'sanity check before a live demo.',
+      inputSchema: { type: 'object', properties: {} },
+    },
   ],
 }));
 
@@ -259,6 +357,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case 'verify_nfc_registry': {
         const args = verifyNfcRegistrySchema.parse(rawArgs);
         const result = await verifyNfcRegistry(args.nfc_uid);
+        return mcpTextPayload({ success: true, tool: toolName, data: result });
+      }
+
+      case 'run_integrity_check': {
+        const result = await runIntegrityCheck();
+        return mcpTextPayload({ success: true, tool: toolName, data: result });
+      }
+
+      case 'get_system_status': {
+        const result = await getSystemStatus();
         return mcpTextPayload({ success: true, tool: toolName, data: result });
       }
 

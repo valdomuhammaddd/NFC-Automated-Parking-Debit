@@ -9,6 +9,26 @@ Standalone **Model Context Protocol (MCP)** server that bridges Cursor AI with t
 | `inspect_wallet` | `nfc_uid` (required) | Joins `motorcycles` + `profiles` → name, plat_nomor, saldo_ewallet |
 | `audit_latest_transactions` | `limit` (optional, default 5) | Latest rows from `transactions` ordered by `timestamp` DESC |
 | `verify_nfc_registry` | `nfc_uid` (required) | Checks `motorcycles` registry and returns vehicle details |
+| `run_integrity_check` | none | Calls `public.run_integrity_check()` (see `../scripts/verify_integrity.sql`) — negative balances, duplicate NFC ownership, broken transaction math, plus an overall `is_healthy` flag. **Requires `SUPABASE_SERVICE_ROLE_KEY`** (EXECUTE on this RPC is revoked from anon/authenticated on purpose). |
+| `get_system_status` | none | Row counts: motorcycles, users, successful (`LUNAS`) vs pending (`TERTUNGGAK`) transactions. A quick "is the DB alive and populated" check before a live demo. |
+
+> ⚠️ **Row Level Security caveat:** every table these tools query (`profiles`, `motorcycles`, `transactions`) has RLS policies keyed off `auth.uid()`. The anon key has no logged-in session, so **without a service role key, all five tools above silently return empty/zero results instead of an error** — RLS doesn't fail loudly, it just filters everything out. See "Service Role Key" below.
+
+---
+
+## 0. Service Role Key (do this first)
+
+Add `SUPABASE_SERVICE_ROLE_KEY` to `markir-mcp-server/.env` (copy `.env.example` as a starting point):
+
+```env
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+```
+
+Get the service role key from **Supabase Dashboard → Project Settings → API → `service_role` secret**. This key bypasses Row Level Security entirely, which is exactly what a trusted local dev/diagnostic tool like this needs — but it must **never** leave this file: never commit it, never put it in the React Native app, never share it outside your own machine. `.env` is already gitignored.
+
+If this key is absent, the server still starts (falls back to the anon key with a stderr warning), but `run_integrity_check` will throw an explicit error (its underlying RPC has EXECUTE revoked from everyone except `service_role`), and the other four tools will quietly return nothing found.
 
 ---
 
@@ -29,14 +49,15 @@ npm install
 
 ### Configure credentials
 
-Edit `markir-mcp-server/.env` (never commit this file):
+Edit `markir-mcp-server/.env` (never commit this file) — see [Service Role Key](#0-service-role-key-do-this-first) above for why `SUPABASE_SERVICE_ROLE_KEY` is included:
 
 ```env
 SUPABASE_URL=https://your-project-id.supabase.co
 SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 ```
 
-> **Security note:** `.env` is listed in the root `.gitignore`. Use the **anon key** only. For read-only inspection behind RLS, ensure Supabase policies allow the queries these tools run.
+> **Security note:** `.env` is listed in the root `.gitignore`. The service role key bypasses RLS by design — that's correct for this local dev-only tool, but treat it like a root password: never commit it, never bundle it into the mobile app, never paste it anywhere outside this `.env` file.
 
 ### Make the entrypoint executable (Unix / macOS)
 
@@ -65,6 +86,7 @@ Add environment variables in the MCP server config (recommended so Cursor does n
 |---|---|
 | `SUPABASE_URL` | Your Supabase project URL |
 | `SUPABASE_ANON_KEY` | Your Supabase anon key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Your Supabase service role key (recommended — see above) |
 
 ### Option B — JSON config snippet
 
@@ -80,7 +102,8 @@ Add to your Cursor MCP config (path varies by OS; often `~/.cursor/mcp.json` or 
       ],
       "env": {
         "SUPABASE_URL": "https://your-project-id.supabase.co",
-        "SUPABASE_ANON_KEY": "your-supabase-anon-key"
+        "SUPABASE_ANON_KEY": "your-supabase-anon-key",
+        "SUPABASE_SERVICE_ROLE_KEY": "your-supabase-service-role-key"
       }
     }
   }
@@ -103,7 +126,8 @@ Add to your Cursor MCP config (path varies by OS; often `~/.cursor/mcp.json` or 
       "args": [],
       "env": {
         "SUPABASE_URL": "https://your-project-id.supabase.co",
-        "SUPABASE_ANON_KEY": "your-supabase-anon-key"
+        "SUPABASE_ANON_KEY": "your-supabase-anon-key",
+        "SUPABASE_SERVICE_ROLE_KEY": "your-supabase-service-role-key"
       }
     }
   }
@@ -128,7 +152,7 @@ node --check index.js
 
 1. Restart Cursor or reload MCP servers after saving config.
 2. Open a chat and confirm `markir-db-inspector` appears under available MCP tools.
-3. Try: *"Use inspect_wallet for NFC UID ABC123"* or *"Run audit_latest_transactions with limit 10"*.
+3. Try: *"Use inspect_wallet for NFC UID ABC123"*, *"Run audit_latest_transactions with limit 10"*, *"Run run_integrity_check"*, or *"Run get_system_status"*.
 
 ---
 
@@ -151,7 +175,8 @@ This lets the AI diagnose RLS, missing tables, or bad credentials without crashi
 
 ```
 markir-mcp-server/
-├── .env                 # Placeholder secrets (gitignored)
+├── .env                 # Real secrets (gitignored)
+├── .env.example         # Template — copy to .env and fill in
 ├── index.js             # MCP server entrypoint (stdio)
 ├── package.json
 ├── package-lock.json
@@ -166,7 +191,10 @@ markir-mcp-server/
 |---|---|
 | MCP server shows red / disconnected | Check absolute path to `index.js` and Node 18+ |
 | `Missing SUPABASE_URL` on start | Fill `.env` or pass `env` in Cursor MCP config |
-| `permission denied` from Supabase | Add RLS policies for `authenticated` / anon reads, or use service role via env (not recommended in client-facing setups) |
+| Tools return empty results with no error | Missing `SUPABASE_SERVICE_ROLE_KEY` — RLS is filtering everything out silently. Add it to `.env`. |
+| `run_integrity_check` errors with "requires SUPABASE_SERVICE_ROLE_KEY" | Add the service role key — this RPC has `EXECUTE` revoked from every other role on purpose (see `scripts/verify_integrity.sql`) |
+| `run_integrity_check` errors that the function doesn't exist | Run `scripts/verify_integrity.sql` against your Supabase project first — it installs the RPC |
+| `permission denied` from Supabase | Confirm the service role key is set correctly, or that RLS policies allow the query for your current role |
 | No tools listed | Restart Cursor; confirm server name is `markir-db-inspector` |
 
 ---
