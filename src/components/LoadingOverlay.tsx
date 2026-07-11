@@ -13,10 +13,7 @@ import {
   Modal,
   StatusBar 
 } from 'react-native';
-
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const TEXT_DARK = '#171717';
+import { useTheme } from '../theme/ThemeContext';
 
 interface LoadingOverlayProps {
   visible: boolean;
@@ -27,6 +24,9 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
   visible, 
   message = 'Loading...' 
 }) => {
+  const { tokens } = useTheme();
+  const { colors, shadows } = tokens;
+
   return (
     <Modal
       transparent
@@ -36,9 +36,9 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
     >
       <StatusBar backgroundColor="rgba(0, 0, 0, 0.5)" />
       <View style={styles.overlay}>
-        <View style={styles.container}>
-          <ActivityIndicator size="large" color={PRIMARY} />
-          <Text style={styles.message}>{message}</Text>
+        <View style={[styles.container, shadows.card, { backgroundColor: colors.card }]}>
+          <ActivityIndicator size="large" color={colors.primaryContainer} />
+          <Text style={[styles.message, { color: colors.onSurface }]}>{message}</Text>
         </View>
       </View>
     </Modal>
@@ -53,22 +53,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   container: {
-    backgroundColor: WHITE,
     borderRadius: 16,
     padding: 32,
     alignItems: 'center',
     minWidth: 160,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 8,
   },
   message: {
     marginTop: 16,
     fontSize: 15,
     fontWeight: '600',
-    color: TEXT_DARK,
     textAlign: 'center',
   },
 });

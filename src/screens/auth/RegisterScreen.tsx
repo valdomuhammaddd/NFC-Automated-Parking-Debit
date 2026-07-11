@@ -12,7 +12,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Vibration,
 } from 'react-native';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,6 +26,7 @@ import { MascotConeFAB } from '../../components/neo3d/MascotConeFAB';
 import { ClayButton } from '../../components/ui/ClayButton';
 import { ClayInput } from '../../components/ui/ClayInput';
 import { AuthStackParamList } from '../../navigation/AuthStackNavigator';
+import { useHaptics } from '../../hooks/useHaptics';
 
 type Nav = NativeStackNavigationProp<AuthStackParamList, 'Register'>;
 
@@ -36,6 +36,7 @@ export const RegisterScreen = () => {
   const navigation = useNavigation<Nav>();
   const dispatch = useAppDispatch();
   const { isLoading } = useAppSelector((state) => state.auth);
+  const { triggerImpact } = useHaptics();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -49,7 +50,7 @@ export const RegisterScreen = () => {
       return;
     }
 
-    Vibration.vibrate(50);
+    void triggerImpact();
 
     try {
       const result = await dispatch(

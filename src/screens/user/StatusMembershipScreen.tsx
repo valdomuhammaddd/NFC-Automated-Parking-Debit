@@ -9,7 +9,6 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,10 +19,12 @@ import { useTheme } from '../../theme/ThemeContext';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { ClayCard } from '../../components/ui/ClayCard';
 import { ClayButton } from '../../components/ui/ClayButton';
+import { useHaptics } from '../../hooks/useHaptics';
 
 export const StatusMembershipScreen = ({ navigation }: any) => {
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
   const { colors, spacing, typography, shadows, radius } = tokens;
   const { user } = useAppSelector((state) => state.auth);
 
@@ -38,7 +39,7 @@ export const StatusMembershipScreen = ({ navigation }: any) => {
   ];
 
   const handleUpgrade = () => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     navigation.navigate('Subscription');
   };
 

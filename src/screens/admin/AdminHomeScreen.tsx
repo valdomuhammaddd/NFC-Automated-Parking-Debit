@@ -81,43 +81,55 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
     ]);
   };
 
+  // "Manage Users" and "Manage Vehicles" have no real screen behind them yet
+  // (they only showed a "Coming Soon" alert). Rather than ship dead-end
+  // buttons, they're hidden in production and only kept visible in dev
+  // builds as a backlog reminder — never behind a demo-facing "Soon" alert.
   const managementMenus = [
     {
       id: 1,
       title: t('admin.managePromotions'),
       subtitle: t('admin.managePromotionsSub'),
       icon: 'pricetag',
-      gradient: ['#FF6B6B', '#EE5A6F'],
+      gradient: [colors.accentOrange, colors.accentOrangeDark] as [string, string],
       onPress: () => (navigation as any).navigate('ManagePromotions'),
     },
-    {
-      id: 2,
-      title: t('admin.manageUsers'),
-      subtitle: t('admin.manageUsersSub'),
-      icon: 'people',
-      gradient: ['#4ECDC4', '#44A08D'],
-      onPress: () => Alert.alert(t('admin.manageUsers'), t('admin.manageUsersSoon')),
-    },
+    ...(__DEV__
+      ? [
+          {
+            id: 2,
+            title: t('admin.manageUsers'),
+            subtitle: t('admin.manageUsersSub'),
+            icon: 'people',
+            gradient: [colors.primaryContainer, colors.primaryDark] as [string, string],
+            onPress: () => Alert.alert(t('admin.manageUsers'), t('admin.manageUsersSoon')),
+          },
+        ]
+      : []),
     {
       id: 3,
       title: t('admin.manageTransactions'),
       subtitle: t('admin.manageTransactionsSub'),
       icon: 'receipt',
-      gradient: ['#45B7D1', '#3A9FBC'],
+      gradient: [colors.primaryLight, colors.primaryContainer] as [string, string],
       onPress: () =>
         Alert.alert(
           t('admin.manageTransactions'),
           t('admin.manageTransactionsCount', { count: transactions.length })
         ),
     },
-    {
-      id: 4,
-      title: t('admin.manageVehicles'),
-      subtitle: t('admin.manageVehiclesSub'),
-      icon: 'car',
-      gradient: ['#96CEB4', '#7CB342'],
-      onPress: () => Alert.alert(t('admin.manageVehicles'), t('admin.manageVehiclesSoon')),
-    },
+    ...(__DEV__
+      ? [
+          {
+            id: 4,
+            title: t('admin.manageVehicles'),
+            subtitle: t('admin.manageVehiclesSub'),
+            icon: 'car',
+            gradient: [colors.secondaryContainer, colors.secondary] as [string, string],
+            onPress: () => Alert.alert(t('admin.manageVehicles'), t('admin.manageVehiclesSoon')),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -249,10 +261,14 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
                 activeOpacity={0.8}
               >
                 <LinearGradient
-                  colors={menu.gradient as [string, string]}
+                  colors={menu.gradient}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={[styles.managementCardGradient, { borderRadius: radius.lg, padding: spacing.lg }]}
+                  style={[
+                    styles.managementCardGradient,
+                    tokens.shadows.card,
+                    { borderRadius: radius.lg, padding: spacing.lg },
+                  ]}
                 >
                   <View style={styles.managementIconContainer}>
                     <Ionicons name={menu.icon as keyof typeof Ionicons.glyphMap} size={32} color={colors.white} />
@@ -279,19 +295,19 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
           </View>
 
           <TouchableOpacity
-            style={[styles.nfcCard, { marginBottom: spacing.md, borderRadius: radius.lg }]}
+            style={[styles.nfcCard, tokens.shadows.tile, { marginBottom: spacing.md, borderRadius: radius.lg }]}
             onPress={() => navigation.navigate('RegistrasiMotor')}
             activeOpacity={0.9}
           >
             <LinearGradient
-              colors={['#4facfe', '#00f2fe']}
+              colors={[colors.primaryContainer, colors.primaryDark]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={[styles.nfcCardGradient, { padding: spacing.lg }]}
             >
               <View style={styles.nfcLeft}>
                 <View style={styles.nfcIconBg}>
-                  <Ionicons name="bicycle-outline" size={28} color="#4facfe" />
+                  <Ionicons name="bicycle-outline" size={28} color={colors.primaryContainer} />
                 </View>
                 <View>
                   <Text style={[styles.nfcTitle, { color: colors.white }]}>{t('admin.regMotor')}</Text>
@@ -303,47 +319,23 @@ export const AdminHomeScreen = ({ navigation }: AdminHomeScreenProps) => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.nfcCard, { marginBottom: spacing.md, borderRadius: radius.lg }]}
+            style={[styles.nfcCard, tokens.shadows.tile, { marginBottom: spacing.md, borderRadius: radius.lg }]}
             onPress={() => navigation.navigate('Penagihan')}
             activeOpacity={0.9}
           >
             <LinearGradient
-              colors={['#667eea', '#764ba2']}
+              colors={[colors.accentOrange, colors.accentOrangeDark]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={[styles.nfcCardGradient, { padding: spacing.lg }]}
             >
               <View style={styles.nfcLeft}>
                 <View style={styles.nfcIconBg}>
-                  <Ionicons name="scan-outline" size={28} color="#667eea" />
+                  <Ionicons name="scan-outline" size={28} color={colors.accentOrange} />
                 </View>
                 <View>
                   <Text style={[styles.nfcTitle, { color: colors.white }]}>{t('admin.scanParking')}</Text>
                   <Text style={styles.nfcSubtitle}>{t('admin.scanParkingSub')}</Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={28} color="rgba(255,255,255,0.9)" />
-            </LinearGradient>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.nfcCard, { marginBottom: spacing.md, borderRadius: radius.lg }]}
-            onPress={() => navigation.navigate('WriteNFC')}
-            activeOpacity={0.9}
-          >
-            <LinearGradient
-              colors={['#f093fb', '#f5576c']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.nfcCardGradient, { padding: spacing.lg }]}
-            >
-              <View style={styles.nfcLeft}>
-                <View style={styles.nfcIconBg}>
-                  <Ionicons name="create-outline" size={28} color="#f093fb" />
-                </View>
-                <View>
-                  <Text style={[styles.nfcTitle, { color: colors.white }]}>{t('admin.writeNfc')}</Text>
-                  <Text style={styles.nfcSubtitle}>{t('admin.writeNfcSub')}</Text>
                 </View>
               </View>
               <Ionicons name="chevron-forward" size={28} color="rgba(255,255,255,0.9)" />
@@ -578,11 +570,6 @@ const styles = StyleSheet.create({
   },
   managementCardGradient: {
     minHeight: 140,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 8,
   },
   managementIconContainer: {
     width: 60,
@@ -608,11 +595,6 @@ const styles = StyleSheet.create({
   },
   nfcCard: {
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 6,
   },
   nfcCardGradient: {
     flexDirection: 'row',

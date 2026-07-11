@@ -11,7 +11,6 @@ import {
   FlatList,
   TouchableOpacity,
   Alert,
-  Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,10 +20,12 @@ import { useTheme } from '../../theme/ThemeContext';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { ClayCard } from '../../components/ui/ClayCard';
 import { ClayButton } from '../../components/ui/ClayButton';
+import { useHaptics } from '../../hooks/useHaptics';
 
 export const KendaraanSayaScreen = ({ navigation }: any) => {
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
   const { colors, spacing, typography, shadows, radius } = tokens;
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([
@@ -58,12 +59,12 @@ export const KendaraanSayaScreen = ({ navigation }: any) => {
   ]);
 
   const handleAddVehicle = () => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     navigation.navigate('Vehicles');
   };
 
   const handleEditVehicle = (vehicle: Vehicle) => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     Alert.alert(t('vehicles.editVehicle'), `${t('vehicles.edit')} ${vehicle.plateNumber}`, [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('vehicles.edit'), onPress: () => navigation.navigate('Vehicles') },
@@ -71,7 +72,7 @@ export const KendaraanSayaScreen = ({ navigation }: any) => {
   };
 
   const handleDeleteVehicle = (vehicleId: string) => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     Alert.alert(t('vehicles.deleteTitle'), t('vehicles.deleteConfirm'), [
       { text: t('common.cancel'), style: 'cancel' },
       {

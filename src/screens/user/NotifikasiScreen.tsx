@@ -11,7 +11,6 @@ import {
   SectionList,
   TouchableOpacity,
   Switch,
-  Vibration,
   RefreshControl,
   Alert,
 } from 'react-native';
@@ -22,10 +21,12 @@ import { Notification, NotificationType } from '../../types/notification';
 import { useTheme } from '../../theme/ThemeContext';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { ClayCard } from '../../components/ui/ClayCard';
+import { useHaptics } from '../../hooks/useHaptics';
 
 export const NotifikasiScreen = ({ navigation }: any) => {
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
   const { colors, spacing, typography } = tokens;
 
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
@@ -102,13 +103,13 @@ export const NotifikasiScreen = ({ navigation }: any) => {
   };
 
   const handleMarkAllRead = () => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     Alert.alert(t('common.success'), t('notifications.markAllReadSuccess'));
   };
 
   const handleToggleNotifications = (value: boolean) => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     setNotificationsEnabled(value);
     Alert.alert(
       value ? t('notifications.enabledTitle') : t('notifications.disabledTitle'),
@@ -125,7 +126,7 @@ export const NotifikasiScreen = ({ navigation }: any) => {
   };
 
   const handleNotificationPress = (notification: Notification) => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     setNotifications((prev) =>
       prev.map((n) => (n.id === notification.id ? { ...n, read: true } : n))
     );

@@ -10,7 +10,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
-  Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +20,7 @@ import { logoutUser } from '../../redux/slices/authSlice_api';
 import { useTheme } from '../../theme/ThemeContext';
 import { setAppLanguage } from '../../i18n';
 import { MascotConeFAB } from '../../components/neo3d/MascotConeFAB';
+import { useHaptics } from '../../hooks/useHaptics';
 import type { ThemePreference } from '../../theme/ThemeContext';
 
 export const AccountScreen = () => {
@@ -29,6 +29,7 @@ export const AccountScreen = () => {
   const navigation = useNavigation<any>();
   const dispatch = useAppDispatch();
   const { user } = useAppSelector((state) => state.auth);
+  const { triggerImpact } = useHaptics();
   const { colors, shadows } = tokens;
 
   const handleLogout = () => {
@@ -39,7 +40,7 @@ export const AccountScreen = () => {
   };
 
   const navigateParent = (screen: string) => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     const parent = navigation.getParent();
     if (parent) parent.navigate(screen);
   };
