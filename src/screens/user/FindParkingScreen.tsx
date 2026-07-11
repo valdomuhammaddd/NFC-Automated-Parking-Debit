@@ -19,15 +19,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import * as Location from 'expo-location';
-
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const GRAY_LIGHT = '#F5F5F5';
-const TEXT_DARK = '#171717';
-const TEXT_GRAY = '#757575';
-const SUCCESS = '#2ecc71';
-const WARNING = '#F59E0B';
+import { useTheme } from '../../theme/ThemeContext';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { ClayButton } from '../../components/ui/ClayButton';
 
 interface ParkingLocation {
   id: string;
@@ -42,6 +38,14 @@ interface ParkingLocation {
   facilities: string[];
   openHours: string;
 }
+
+/**
+ * Maximum distance a parking location can be from the user and still show
+ * up in results. Without this, "Cari Parkir" listed every mock location
+ * regardless of distance — including ones hundreds of km away — which is
+ * useless (and confusing) for a real-time "find nearby parking" feature.
+ */
+const MAX_RADIUS_KM = 15;
 
 // Mock parking locations (ganti dengan data real dari backend)
 const MOCK_PARKING_LOCATIONS: ParkingLocation[] = [
@@ -108,6 +112,8 @@ const MOCK_PARKING_LOCATIONS: ParkingLocation[] = [
 ];
 
 export const FindParkingScreen = ({ navigation }: any) => {
+  const { t } = useTranslation();
+  const { tokens, isDark } = useTheme();
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
   const [parkingLocations, setParkingLocations] = useState<ParkingLocation[]>([]);
   const [isLoadingLocation, setIsLoadingLocation] = useState(true);
@@ -126,14 +132,10 @@ export const FindParkingScreen = ({ navigation }: any) => {
         getUserLocation();
       } else {
         setIsLoadingLocation(false);
-        Alert.alert(
-          'Izin Lokasi Diperlukan',
-          'Aplikasi memerlukan akses lokasi untuk menemukan parkir terdekat.',
-          [
-            { text: 'Batal', style: 'cancel' },
-            { text: 'Buka Pengaturan', onPress: () => Linking.openSettings() },
-          ]
-        );
+        Alert.alert(t('parking.permissionTitle'), t('parking.permissionMessage'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('nfc.openSettings'), onPress: () => Linking.openSettings() },
+        ]);
       }
     } catch (error) {
       console.error('Location Permission Error:', error);
@@ -152,7 +154,7 @@ export const FindParkingScreen = ({ navigation }: any) => {
       calculateDistances(location);
     } catch (error) {
       console.error('Get Location Error:', error);
-      Alert.alert('Error', 'Gagal mendapatkan lokasi Anda. Pastikan GPS aktif.');
+      Alert.alert(t('common.error'), t('parking.locationError'));
     } finally {
       setIsLoadingLocation(false);
     }
@@ -167,7 +169,11 @@ export const FindParkingScreen = ({ navigation }: any) => {
         parking.longitude
       );
       return { ...parking, distance };
-    });
+    })
+      // Radius filter: only show parking within MAX_RADIUS_KM. Previously
+      // every mock location was returned regardless of distance, which
+      // could surface spots hundreds of km away as "nearby" results.
+      .filter((parking) => (parking.distance ?? Infinity) <= MAX_RADIUS_KM);
 
     // Sort by distance (nearest first)
     locationsWithDistance.sort((a, b) => (a.distance || 0) - (b.distance || 0));
@@ -204,25 +210,29 @@ export const FindParkingScreen = ({ navigation }: any) => {
     });
 
     Linking.openURL(url as string).catch(() => {
-      Alert.alert('Error', 'Gagal membuka aplikasi maps.');
+      Alert.alert(t('common.error'), t('parking.mapsError'));
     });
   };
 
   const getAvailabilityColor = (available: number, total: number): string => {
     const percentage = (available / total) * 100;
-    if (percentage > 50) return SUCCESS;
-    if (percentage > 20) return WARNING;
-    return '#EF4444';
+    if (percentage > 50) return tokens.colors.success;
+    if (percentage > 20) return tokens.colors.warning;
+    return tokens.colors.error;
   };
 
   if (isLoadingLocation) {
     return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" backgroundColor={WHITE} />
+      <SafeAreaView style={[styles.container, { backgroundColor: tokens.colors.background }]}>
+        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={tokens.colors.surface} />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={PRIMARY} />
-          <Text style={styles.loadingText}>Mencari lokasi Anda...</Text>
-          <Text style={styles.loadingSubtext}>Pastikan GPS aktif</Text>
+          <ActivityIndicator size="large" color={tokens.colors.primaryContainer} />
+          <Text style={[styles.loadingText, { color: tokens.colors.onSurface }]}>
+            {t('parking.searching')}
+          </Text>
+          <Text style={[styles.loadingSubtext, { color: tokens.colors.onSurfaceVariant }]}>
+            {t('parking.gpsHint')}
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -230,86 +240,110 @@ export const FindParkingScreen = ({ navigation }: any) => {
 
   if (!locationPermission) {
     return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" backgroundColor={WHITE} />
-        <View style={styles.header}>
+      <SafeAreaView style={[styles.container, { backgroundColor: tokens.colors.background }]}>
+        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={tokens.colors.surface} />
+        <View style={[styles.header, { backgroundColor: tokens.colors.surface, borderBottomColor: tokens.colors.outlineVariant }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color={TEXT_DARK} />
+            <Ionicons name="arrow-back" size={24} color={tokens.colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Find Parking</Text>
+          <Text style={[styles.headerTitle, { color: tokens.colors.onSurface }]}>{t('parking.title')}</Text>
           <View style={{ width: 40 }} />
         </View>
         <View style={styles.errorContainer}>
-          <Ionicons name="location-outline" size={80} color={TEXT_GRAY} />
-          <Text style={styles.errorTitle}>Izin Lokasi Diperlukan</Text>
-          <Text style={styles.errorText}>
-            Aplikasi memerlukan akses lokasi untuk menemukan parkir terdekat dari Anda.
+          <Ionicons name="location-outline" size={80} color={tokens.colors.muted} />
+          <Text style={[styles.errorTitle, { color: tokens.colors.onSurface }]}>
+            {t('parking.permissionTitle')}
           </Text>
-          <TouchableOpacity style={styles.retryButton} onPress={requestLocationPermission}>
-            <Text style={styles.retryButtonText}>Berikan Izin Lokasi</Text>
-          </TouchableOpacity>
+          <Text style={[styles.errorText, { color: tokens.colors.onSurfaceVariant }]}>
+            {t('parking.permissionDenied')}
+          </Text>
+          <ClayButton label={t('parking.grantPermission')} onPress={requestLocationPermission} variant="primary" />
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={WHITE} />
-      
-      <View style={styles.header}>
+    <SafeAreaView style={[styles.container, { backgroundColor: tokens.colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={tokens.colors.surface} />
+
+      <View style={[styles.header, { backgroundColor: tokens.colors.surface, borderBottomColor: tokens.colors.outlineVariant }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={TEXT_DARK} />
+          <Ionicons name="arrow-back" size={24} color={tokens.colors.onSurface} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Find Parking</Text>
+        <Text style={[styles.headerTitle, { color: tokens.colors.onSurface }]}>{t('parking.title')}</Text>
         <TouchableOpacity onPress={getUserLocation} style={styles.refreshButton}>
-          <Ionicons name="refresh" size={24} color={PRIMARY} />
+          <Ionicons name="refresh" size={24} color={tokens.colors.primaryContainer} />
         </TouchableOpacity>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Current Location Card */}
         {userLocation && (
-          <View style={styles.locationCard}>
-            <Ionicons name="location" size={24} color={PRIMARY} />
+          <ClayCard style={[styles.locationCard, { backgroundColor: tokens.colors.primaryContainer }]}>
+            <Ionicons name="location" size={24} color={tokens.colors.onPrimary} />
             <View style={styles.locationInfo}>
-              <Text style={styles.locationTitle}>Lokasi Anda Saat Ini</Text>
-              <Text style={styles.locationCoords}>
+              <Text style={[styles.locationTitle, { color: tokens.colors.onPrimaryContainer }]}>
+                {t('parking.currentLocation')}
+              </Text>
+              <Text style={[styles.locationCoords, { color: tokens.colors.onPrimaryContainer }]}>
                 {userLocation.coords.latitude.toFixed(6)}, {userLocation.coords.longitude.toFixed(6)}
               </Text>
             </View>
-          </View>
+          </ClayCard>
         )}
 
-        {/* Info Banner */}
-        <View style={styles.infoBanner}>
-          <Ionicons name="information-circle" size={20} color={PRIMARY} />
-          <Text style={styles.infoBannerText}>
-            Menampilkan {parkingLocations.length} lokasi parkir terdekat
+        <View
+          style={[
+            styles.infoBanner,
+            {
+              backgroundColor: tokens.colors.surfaceContainerLow,
+              borderLeftColor: tokens.colors.marineBlue,
+            },
+          ]}
+        >
+          <Ionicons name="information-circle" size={20} color={tokens.colors.marineBlue} />
+          <Text style={[styles.infoBannerText, { color: tokens.colors.onSurface }]}>
+            {parkingLocations.length > 0
+              ? t('parking.showingCount', { count: parkingLocations.length })
+              : t('parking.radiusHint', { radius: MAX_RADIUS_KM })}
           </Text>
         </View>
 
-        {/* Parking Locations List */}
+        {parkingLocations.length === 0 && (
+          <View style={styles.emptyState}>
+            <Ionicons name="car-outline" size={64} color={tokens.colors.muted} />
+            <Text style={[styles.emptyStateTitle, { color: tokens.colors.onSurface }]}>
+              {t('parking.noneNearby')}
+            </Text>
+            <Text style={[styles.emptyStateText, { color: tokens.colors.onSurfaceVariant }]}>
+              {t('parking.noneNearbyHint', { radius: MAX_RADIUS_KM })}
+            </Text>
+          </View>
+        )}
+
         {parkingLocations.map((parking) => (
-          <View key={parking.id} style={styles.parkingCard}>
+          <ClayCard key={parking.id} style={styles.parkingCard}>
             <View style={styles.parkingHeader}>
               <View style={styles.parkingTitleRow}>
-                <Ionicons name="car-sport" size={24} color={PRIMARY} />
-                <Text style={styles.parkingName}>{parking.name}</Text>
+                <Ionicons name="car-sport" size={24} color={tokens.colors.accentOrange} />
+                <Text style={[styles.parkingName, { color: tokens.colors.onSurface }]}>{parking.name}</Text>
               </View>
               {parking.distance !== undefined && (
-                <View style={styles.distanceBadge}>
-                  <Ionicons name="navigate" size={14} color={WHITE} />
-                  <Text style={styles.distanceText}>{parking.distance.toFixed(1)} km</Text>
+                <View style={[styles.distanceBadge, { backgroundColor: tokens.colors.marineBlue }]}>
+                  <Ionicons name="navigate" size={14} color={tokens.colors.white} />
+                  <Text style={[styles.distanceText, { color: tokens.colors.white }]}>
+                    {parking.distance.toFixed(1)} km
+                  </Text>
                 </View>
               )}
             </View>
 
-            <Text style={styles.parkingAddress}>{parking.address}</Text>
+            <Text style={[styles.parkingAddress, { color: tokens.colors.onSurfaceVariant }]}>
+              {parking.address}
+            </Text>
 
-            {/* Availability Bar */}
             <View style={styles.availabilityContainer}>
-              <View style={styles.availabilityBar}>
+              <View style={[styles.availabilityBar, { backgroundColor: tokens.colors.surfaceContainer }]}>
                 <View
                   style={[
                     styles.availabilityFill,
@@ -320,52 +354,72 @@ export const FindParkingScreen = ({ navigation }: any) => {
                   ]}
                 />
               </View>
-              <Text style={styles.availabilityText}>
-                {parking.availableSpots} / {parking.totalSpots} tersedia
+              <Text style={[styles.availabilityText, { color: tokens.colors.onSurfaceVariant }]}>
+                {t('parking.available', {
+                  available: parking.availableSpots,
+                  total: parking.totalSpots,
+                })}
               </Text>
             </View>
 
-            {/* Info Row */}
             <View style={styles.infoRow}>
               <View style={styles.infoItem}>
-                <Ionicons name="cash-outline" size={16} color={TEXT_GRAY} />
-                <Text style={styles.infoItemText}>Rp {parking.pricePerHour.toLocaleString()}/jam</Text>
+                <Ionicons name="cash-outline" size={16} color={tokens.colors.muted} />
+                <Text style={[styles.infoItemText, { color: tokens.colors.onSurfaceVariant }]}>
+                  {t('common.currency')} {parking.pricePerHour.toLocaleString()}
+                  {t('parking.perHour')}
+                </Text>
               </View>
               <View style={styles.infoItem}>
-                <Ionicons name="time-outline" size={16} color={TEXT_GRAY} />
-                <Text style={styles.infoItemText}>{parking.openHours}</Text>
+                <Ionicons name="time-outline" size={16} color={tokens.colors.muted} />
+                <Text style={[styles.infoItemText, { color: tokens.colors.onSurfaceVariant }]}>
+                  {parking.openHours}
+                </Text>
               </View>
             </View>
 
-            {/* Facilities */}
             <View style={styles.facilitiesRow}>
               {parking.facilities.map((facility, index) => (
-                <View key={index} style={styles.facilityBadge}>
-                  <Text style={styles.facilityText}>{facility}</Text>
+                <View
+                  key={index}
+                  style={[styles.facilityBadge, { backgroundColor: tokens.colors.surfaceContainer }]}
+                >
+                  <Text style={[styles.facilityText, { color: tokens.colors.onSurface }]}>{facility}</Text>
                 </View>
               ))}
             </View>
 
-            {/* Action Buttons */}
             <View style={styles.actionRow}>
-              <TouchableOpacity
-                style={styles.directionsButton}
+              <ClayButton
+                label={t('parking.route')}
                 onPress={() => openDirections(parking)}
-              >
-                <Ionicons name="navigate-outline" size={20} color={WHITE} />
-                <Text style={styles.directionsButtonText}>Rute</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.bookButton}
-                onPress={() =>
-                  navigation.navigate('Booking', { parkingId: parking.id, parkingName: parking.name })
-                }
-              >
-                <Ionicons name="calendar-outline" size={20} color={PRIMARY} />
-                <Text style={styles.bookButtonText}>Booking</Text>
-              </TouchableOpacity>
+                variant="primary"
+                style={styles.directionsButton}
+              />
+              {/*
+                Booking has no real backend yet (no `bookings` table, no
+                persistence, no wallet integration). Hidden in production so
+                the app doesn't advertise a non-functional feature; kept
+                visible in dev so it stays on our radar until it's built.
+              */}
+              {__DEV__ && (
+                <TouchableOpacity
+                  style={[
+                    styles.bookButton,
+                    { borderColor: tokens.colors.primaryContainer, backgroundColor: tokens.colors.surfaceContainerLow },
+                  ]}
+                  onPress={() =>
+                    navigation.navigate('Booking', { parkingId: parking.id, parkingName: parking.name })
+                  }
+                >
+                  <Ionicons name="calendar-outline" size={20} color={tokens.colors.primaryContainer} />
+                  <Text style={[styles.bookButtonText, { color: tokens.colors.primaryContainer }]}>
+                    {t('parking.booking')}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
-          </View>
+          </ClayCard>
         ))}
       </ScrollView>
     </SafeAreaView>
@@ -373,253 +427,95 @@ export const FindParkingScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: GRAY_LIGHT,
-  },
+  container: { flex: 1 },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 18,
-    fontWeight: '600',
-    color: TEXT_DARK,
-  },
-  loadingSubtext: {
-    marginTop: 8,
-    fontSize: 14,
-    color: TEXT_GRAY,
-  },
+  loadingText: { marginTop: 16, fontSize: 18, fontWeight: '600' },
+  loadingSubtext: { marginTop: 8, fontSize: 14 },
   errorContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 32,
+    gap: 16,
   },
-  errorTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginTop: 16,
-    marginBottom: 12,
-  },
-  errorText: {
-    fontSize: 15,
-    color: TEXT_GRAY,
-    textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: 24,
-  },
-  retryButton: {
-    backgroundColor: PRIMARY,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    borderRadius: 12,
-  },
-  retryButtonText: {
-    color: WHITE,
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  errorTitle: { fontSize: 20, fontWeight: '700', marginTop: 16, marginBottom: 12 },
+  errorText: { fontSize: 15, textAlign: 'center', lineHeight: 22, marginBottom: 24 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: WHITE,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
   },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
-  },
-  refreshButton: {
-    padding: 8,
-  },
+  backButton: { padding: 8 },
+  headerTitle: { fontSize: 18, fontWeight: '700' },
+  refreshButton: { padding: 8 },
   locationCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: PRIMARY,
     margin: 20,
     padding: 16,
-    borderRadius: 12,
   },
-  locationInfo: {
-    marginLeft: 12,
-    flex: 1,
-  },
-  locationTitle: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.9)',
-    marginBottom: 4,
-  },
-  locationCoords: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
-    fontFamily: 'monospace',
-  },
+  locationInfo: { marginLeft: 12, flex: 1 },
+  locationTitle: { fontSize: 14, marginBottom: 4 },
+  locationCoords: { fontSize: 12, fontFamily: 'monospace' },
   infoBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 119, 182, 0.05)',
     marginHorizontal: 20,
     marginBottom: 16,
     padding: 12,
     borderRadius: 8,
     borderLeftWidth: 4,
-    borderLeftColor: PRIMARY,
   },
-  infoBannerText: {
-    marginLeft: 12,
-    fontSize: 13,
-    color: TEXT_DARK,
-  },
-  parkingCard: {
-    backgroundColor: WHITE,
-    marginHorizontal: 20,
-    marginBottom: 16,
-    padding: 16,
-    borderRadius: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
-  },
+  infoBannerText: { marginLeft: 12, fontSize: 13, flex: 1 },
+  emptyState: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 32 },
+  emptyStateTitle: { fontSize: 16, fontWeight: '700', marginTop: 16, marginBottom: 8 },
+  emptyStateText: { fontSize: 13, textAlign: 'center', lineHeight: 20 },
+  parkingCard: { marginHorizontal: 20, marginBottom: 16, padding: 16 },
   parkingHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 8,
   },
-  parkingTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  parkingName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginLeft: 12,
-    flex: 1,
-  },
+  parkingTitleRow: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  parkingName: { fontSize: 16, fontWeight: '700', marginLeft: 12, flex: 1 },
   distanceBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: PRIMARY,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 12,
   },
-  distanceText: {
-    color: WHITE,
-    fontSize: 12,
-    fontWeight: '600',
-    marginLeft: 4,
-  },
-  parkingAddress: {
-    fontSize: 13,
-    color: TEXT_GRAY,
-    marginBottom: 12,
-    lineHeight: 18,
-  },
-  availabilityContainer: {
-    marginBottom: 12,
-  },
-  availabilityBar: {
-    height: 8,
-    backgroundColor: GRAY_LIGHT,
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 6,
-  },
-  availabilityFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  availabilityText: {
-    fontSize: 12,
-    color: TEXT_GRAY,
-    fontWeight: '500',
-  },
-  infoRow: {
-    flexDirection: 'row',
-    marginBottom: 12,
-  },
-  infoItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 20,
-  },
-  infoItemText: {
-    fontSize: 13,
-    color: TEXT_GRAY,
-    marginLeft: 6,
-  },
-  facilitiesRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 16,
-  },
-  facilityBadge: {
-    backgroundColor: GRAY_LIGHT,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  facilityText: {
-    fontSize: 11,
-    color: TEXT_DARK,
-    fontWeight: '500',
-  },
-  actionRow: {
-    flexDirection: 'row',
-  },
-  directionsButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: PRIMARY,
-    paddingVertical: 12,
-    borderRadius: 12,
-    marginRight: 8,
-  },
-  directionsButtonText: {
-    color: WHITE,
-    fontSize: 15,
-    fontWeight: '600',
-    marginLeft: 8,
-  },
+  distanceText: { fontSize: 12, fontWeight: '600', marginLeft: 4 },
+  parkingAddress: { fontSize: 13, marginBottom: 12, lineHeight: 18 },
+  availabilityContainer: { marginBottom: 12 },
+  availabilityBar: { height: 8, borderRadius: 4, overflow: 'hidden', marginBottom: 6 },
+  availabilityFill: { height: '100%', borderRadius: 4 },
+  availabilityText: { fontSize: 12, fontWeight: '500' },
+  infoRow: { flexDirection: 'row', marginBottom: 12 },
+  infoItem: { flexDirection: 'row', alignItems: 'center', marginRight: 20 },
+  infoItemText: { fontSize: 13, marginLeft: 6 },
+  facilitiesRow: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 16 },
+  facilityBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, marginRight: 8, marginBottom: 8 },
+  facilityText: { fontSize: 11, fontWeight: '500' },
+  actionRow: { flexDirection: 'row', gap: 8 },
+  directionsButton: { flex: 1, height: 48 },
   bookButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 119, 182, 0.1)',
     paddingVertical: 12,
     borderRadius: 12,
-    marginLeft: 8,
     borderWidth: 1,
-    borderColor: PRIMARY,
   },
-  bookButtonText: {
-    color: PRIMARY,
-    fontSize: 15,
-    fontWeight: '600',
-    marginLeft: 8,
-  },
+  bookButtonText: { fontSize: 15, fontWeight: '600', marginLeft: 8 },
 });

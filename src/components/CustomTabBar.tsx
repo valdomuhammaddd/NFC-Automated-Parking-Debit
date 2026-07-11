@@ -1,58 +1,75 @@
 ﻿import React from 'react';
-import { View, TouchableOpacity, Text, StyleSheet, Vibration } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useAppSelector } from '../redux/hooks';
+import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { useTranslation } from 'react-i18next';
+import { MascotConeFAB } from './neo3d/MascotConeFAB';
+import { Neo3DTabIcon } from './neo3d/Neo3DTabIcon';
+import { useTheme } from '../theme/ThemeContext';
+import { useHaptics } from '../hooks/useHaptics';
 
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-
-const icons: { name: keyof typeof Ionicons.glyphMap }[] = [
-  { name: 'home' },
-  { name: 'person' },
-  { name: 'scan-outline' }, // Scan NFC - Fitur Utama
-  { name: 'radio' }, // Tukar dengan wallet (yang tadinya di kiri)
-  { name: 'information-circle' },
+const TAB_SLOTS = [
+  { routeName: 'Home', labelKey: 'tabs.home', icon: 'home' as const },
+  { routeName: 'FindParking', labelKey: 'tabs.parking', icon: 'compass' as const },
+  { routeName: 'QuickTopUp', labelKey: 'tabs.topup', icon: null },
+  { routeName: 'WalletHistory', labelKey: 'tabs.wallet', icon: 'wallet' as const },
+  // This slot used to be labeled/iconed as "Kendaraan" (vehicle) but actually
+  // renders the full Account/Profile hub — a UX paradox that mislead users.
+  // "Kendaraan Saya" already lives inside that hub's menu, so the tab itself
+  // is correctly relabeled as the Account entry point.
+  { routeName: 'Account', labelKey: 'tabs.account', icon: 'person' as const },
 ];
 
-export const CustomTabBar = ({ state, descriptors, navigation }: any) => {
-  const { user } = useAppSelector((state) => state.auth);
-  
-  // Handle center NFC button - SCAN NFC LANGSUNG (Fitur Utama)
-  const handleNFCPress = () => {
-    Vibration.vibrate(15); // Haptic feedback
-    
-    // Navigate to parent stack, then to NFCPayment screen
+export const CustomTabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
+
+  const handleTopUpPress = () => {
+    void triggerImpact();
+    // Parking payment itself is petugas-initiated (no self-scan screen in
+    // the user app), so the center FAB is repurposed into a real, functional
+    // shortcut — quick top-up — rather than a dead-end "you don't need to
+    // scan" dialog.
     const parent = navigation.getParent();
     if (parent) {
-      parent.navigate('NFCPayment');
+      parent.navigate('TopUp' as never);
     }
   };
 
   return (
-    <View style={styles.tabBar}>
-      {state.routes.map((route: any, index: number) => {
+    <View
+      style={[
+        styles.tabBar,
+        tokens.shadows.tabBar,
+        { backgroundColor: tokens.colors.tabBar },
+      ]}
+    >
+      {TAB_SLOTS.map((slot, index) => {
+        const route = state.routes[index];
+        if (!route) return null;
+
         const { options } = descriptors[route.key];
         const isFocused = state.index === index;
-        const iconName = icons[index].name;
+        const label = options.tabBarLabel?.toString() || t(slot.labelKey);
 
-        // Center NFC Button
         if (index === 2) {
           return (
-            <View key={route.key} style={styles.fabContainer}>
+            <View key={route.key} style={styles.fabSlot}>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Tap NFC Payment"
-                style={styles.fab}
-                onPress={handleNFCPress}
-                activeOpacity={0.8}
+                accessibilityLabel={t('tabs.topup')}
+                onPress={handleTopUpPress}
+                activeOpacity={0.88}
               >
-                <Ionicons name={iconName} size={32} color={WHITE} />
+                <MascotConeFAB size={72} />
               </TouchableOpacity>
+              <Text style={[styles.fabLabel, { color: tokens.colors.accentOrange }]}>
+                {label}
+              </Text>
             </View>
           );
         }
 
-        // Regular tabs
         return (
           <TouchableOpacity
             key={route.key}
@@ -60,14 +77,26 @@ export const CustomTabBar = ({ state, descriptors, navigation }: any) => {
             accessibilityState={isFocused ? { selected: true } : {}}
             style={styles.tab}
             onPress={() => {
-              Vibration.vibrate(10); // Light haptic
-              navigation.navigate(route.name);
+              void triggerImpact();
+              const event = navigation.emit({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!isFocused && !event.defaultPrevented) {
+                navigation.navigate(route.name);
+              }
             }}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
-            <Ionicons name={iconName} size={24} color={isFocused ? PRIMARY : '#D0D0D0'} />
-            <Text style={[styles.label, isFocused && { color: PRIMARY }]}>
-              {options.tabBarLabel || options.title || route.name}
+            <Neo3DTabIcon name={slot.icon!} focused={isFocused} />
+            <Text
+              style={[
+                styles.label,
+                { color: isFocused ? tokens.colors.primaryContainer : tokens.colors.muted },
+              ]}
+            >
+              {label}
             </Text>
           </TouchableOpacity>
         );
@@ -79,49 +108,35 @@ export const CustomTabBar = ({ state, descriptors, navigation }: any) => {
 const styles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: WHITE,
-    height: 60,
-    borderTopWidth: 1,
-    borderTopColor: '#F0F0F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 2,
-    alignItems: 'center',
+    height: 78,
+    paddingBottom: 8,
+    paddingTop: 8,
+    paddingHorizontal: 6,
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
+    justifyContent: 'flex-end',
+    paddingBottom: 2,
   },
   label: {
-    fontSize: 11,
-    marginTop: 3,
-    color: '#BDBDBD',
-    fontWeight: '500',
+    fontSize: 10,
+    marginTop: 5,
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
-  fabContainer: {
-    position: 'relative',
-    top: -20,
-    width: 70,
+  fabSlot: {
+    flex: 1,
     alignItems: 'center',
+    marginTop: -34,
   },
-  fab: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: PRIMARY,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 4,
+  fabLabel: {
+    marginTop: 6,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
 });
 

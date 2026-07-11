@@ -11,190 +11,201 @@ import {
   FlatList,
   TouchableOpacity,
   Alert,
-  Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { Vehicle } from '../../types/vehicle';
-
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const GRAY_LIGHT = '#F5F5F5';
-const TEXT_DARK = '#171717';
-const TEXT_GRAY = '#757575';
-const DANGER = '#EF4444';
+import { useTheme } from '../../theme/ThemeContext';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { ClayButton } from '../../components/ui/ClayButton';
+import { useHaptics } from '../../hooks/useHaptics';
 
 export const KendaraanSayaScreen = ({ navigation }: any) => {
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
+  const { colors, spacing, typography, shadows, radius } = tokens;
+
   const [vehicles, setVehicles] = useState<Vehicle[]>([
-    { 
-      id: '1', 
-      plateNumber: 'B 1234 XYZ', 
-      type: 'Motor', 
+    {
+      id: '1',
+      plateNumber: 'B 1234 XYZ',
+      type: 'Motor',
       nfcTagId: 'NFC001',
       brand: 'Yamaha',
       model: 'NMAX',
-      color: 'Hitam'
+      color: 'Hitam',
     },
-    { 
-      id: '2', 
-      plateNumber: 'B 5678 ABC', 
-      type: 'Mobil', 
+    {
+      id: '2',
+      plateNumber: 'B 5678 ABC',
+      type: 'Mobil',
       nfcTagId: 'NFC002',
       brand: 'Toyota',
       model: 'Avanza',
-      color: 'Silver'
+      color: 'Silver',
     },
-    { 
-      id: '3', 
-      plateNumber: 'B 9012 DEF', 
-      type: 'Motor', 
+    {
+      id: '3',
+      plateNumber: 'B 9012 DEF',
+      type: 'Motor',
       nfcTagId: 'NFC003',
       brand: 'Honda',
       model: 'Beat',
-      color: 'Merah'
+      color: 'Merah',
     },
   ]);
 
   const handleAddVehicle = () => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     navigation.navigate('Vehicles');
   };
 
   const handleEditVehicle = (vehicle: Vehicle) => {
-    Vibration.vibrate(50);
-    Alert.alert('Edit Kendaraan', `Edit ${vehicle.plateNumber}`, [
-      { text: 'Batal', style: 'cancel' },
-      { text: 'Edit', onPress: () => navigation.navigate('Vehicles') },
+    void triggerImpact();
+    Alert.alert(t('vehicles.editVehicle'), `${t('vehicles.edit')} ${vehicle.plateNumber}`, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('vehicles.edit'), onPress: () => navigation.navigate('Vehicles') },
     ]);
   };
 
   const handleDeleteVehicle = (vehicleId: string) => {
-    Vibration.vibrate(50);
-    Alert.alert(
-      'Hapus Kendaraan',
-      'Yakin ingin menghapus kendaraan ini?',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus',
-          style: 'destructive',
-          onPress: () => {
-            setVehicles(prev => prev.filter(v => v.id !== vehicleId));
-            Alert.alert('Berhasil', 'Kendaraan berhasil dihapus');
-          },
+    void triggerImpact();
+    Alert.alert(t('vehicles.deleteTitle'), t('vehicles.deleteConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('vehicles.delete'),
+        style: 'destructive',
+        onPress: () => {
+          setVehicles((prev) => prev.filter((v) => v.id !== vehicleId));
+          Alert.alert(t('common.success'), t('vehicles.deleteSuccess'));
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const renderVehicleItem = ({ item }: { item: Vehicle }) => {
     const isMotor = item.type === 'Motor';
-    
+
     return (
       <TouchableOpacity
-        style={styles.vehicleCard}
         onPress={() => handleEditVehicle(item)}
         onLongPress={() => handleDeleteVehicle(item.id)}
         activeOpacity={0.7}
       >
-        <View style={[styles.vehicleIcon, isMotor ? styles.motorIcon : styles.mobilIcon]}>
-          <Ionicons 
-            name={isMotor ? 'bicycle' : 'car'} 
-            size={32} 
-            color={WHITE} 
-          />
-        </View>
+        <ClayCard style={styles.vehicleCard}>
+          <View style={styles.vehicleRow}>
+            <View
+              style={[
+                styles.vehicleIcon,
+                {
+                  backgroundColor: isMotor ? colors.primaryContainer : colors.accentOrange,
+                  borderRadius: radius.full,
+                },
+              ]}
+            >
+              <Ionicons name={isMotor ? 'bicycle' : 'car'} size={32} color={colors.white} />
+            </View>
 
-        <View style={styles.vehicleInfo}>
-          <Text style={styles.plateNumber}>{item.plateNumber}</Text>
-          <View style={styles.vehicleDetails}>
-            <View style={styles.detailRow}>
-              <Ionicons name="pricetag" size={14} color={TEXT_GRAY} />
-              <Text style={styles.detailText}>{item.type}</Text>
+            <View style={styles.vehicleInfo}>
+              <Text style={[styles.plateNumber, { color: colors.onSurface }]}>{item.plateNumber}</Text>
+              <View style={styles.vehicleDetails}>
+                <View style={styles.detailRow}>
+                  <Ionicons name="pricetag" size={14} color={colors.onSurfaceVariant} />
+                  <Text style={[styles.detailText, { color: colors.onSurfaceVariant }]}>{item.type}</Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Ionicons name="construct" size={14} color={colors.onSurfaceVariant} />
+                  <Text style={[styles.detailText, { color: colors.onSurfaceVariant }]}>
+                    {item.brand} {item.model}
+                  </Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Ionicons name="color-palette" size={14} color={colors.onSurfaceVariant} />
+                  <Text style={[styles.detailText, { color: colors.onSurfaceVariant }]}>{item.color}</Text>
+                </View>
+              </View>
+              <View
+                style={[
+                  styles.nfcBadge,
+                  {
+                    backgroundColor: `${colors.primaryContainer}1A`,
+                    borderRadius: radius.lg,
+                  },
+                ]}
+              >
+                <Ionicons name="wifi" size={12} color={colors.primaryContainer} />
+                <Text style={[styles.nfcText, { color: colors.primaryContainer }]}>
+                  {t('vehicles.nfc')}: {item.nfcTagId}
+                </Text>
+              </View>
             </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="construct" size={14} color={TEXT_GRAY} />
-              <Text style={styles.detailText}>{item.brand} {item.model}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="color-palette" size={14} color={TEXT_GRAY} />
-              <Text style={styles.detailText}>{item.color}</Text>
-            </View>
-          </View>
-          <View style={styles.nfcBadge}>
-            <Ionicons name="wifi" size={12} color={PRIMARY} />
-            <Text style={styles.nfcText}>NFC: {item.nfcTagId}</Text>
-          </View>
-        </View>
 
-        <TouchableOpacity 
-          style={styles.moreButton}
-          onPress={() => handleEditVehicle(item)}
-        >
-          <Ionicons name="ellipsis-vertical" size={20} color={TEXT_GRAY} />
-        </TouchableOpacity>
+            <TouchableOpacity style={styles.moreButton} onPress={() => handleEditVehicle(item)}>
+              <Ionicons name="ellipsis-vertical" size={20} color={colors.onSurfaceVariant} />
+            </TouchableOpacity>
+          </View>
+        </ClayCard>
       </TouchableOpacity>
     );
   };
 
   const renderEmptyState = () => (
     <View style={styles.emptyState}>
-      <Ionicons name="car-outline" size={80} color={TEXT_GRAY} />
-      <Text style={styles.emptyTitle}>Belum Ada Kendaraan</Text>
-      <Text style={styles.emptyText}>
-        Tambahkan kendaraan Anda untuk memudahkan transaksi parkir
+      <Ionicons name="car-outline" size={80} color={colors.muted} />
+      <Text style={[styles.emptyTitle, { color: colors.onSurface, fontSize: typography.title.fontSize }]}>
+        {t('vehicles.emptyTitle')}
       </Text>
-      <TouchableOpacity 
-        style={styles.emptyButton}
-        onPress={handleAddVehicle}
-      >
-        <Text style={styles.emptyButtonText}>Tambah Kendaraan</Text>
-      </TouchableOpacity>
+      <Text style={[styles.emptyText, { color: colors.onSurfaceVariant }]}>
+        {t('vehicles.emptyText')}
+      </Text>
+      <ClayButton label={t('vehicles.addVehicle')} onPress={handleAddVehicle} variant="primary" />
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={TEXT_DARK} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Kendaraan Saya</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]} edges={['top']}>
+      <ScreenHeader
+        title={t('vehicles.title')}
+        onBack={() => navigation.goBack()}
+      />
 
-      {/* Vehicle Count */}
-      <View style={styles.countSection}>
-        <Text style={styles.countText}>
-          {vehicles.length} Kendaraan Terdaftar
+      <View style={[styles.countSection, { backgroundColor: colors.surfaceContainerLow }]}>
+        <Text style={[styles.countText, { color: colors.onSurfaceVariant }]}>
+          {t('vehicles.registeredCount', { count: vehicles.length })}
         </Text>
       </View>
 
-      {/* Vehicles List */}
       <FlatList
         data={vehicles}
         renderItem={renderVehicleItem}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { padding: spacing.screenPadding, paddingBottom: 100 }]}
         ListEmptyComponent={renderEmptyState}
         showsVerticalScrollIndicator={false}
       />
 
-      {/* FAB - Add Vehicle */}
       <TouchableOpacity
-        style={styles.fab}
+        style={[
+          styles.fab,
+          shadows.fab,
+          {
+            backgroundColor: colors.primaryContainer,
+            borderRadius: radius.full,
+          },
+        ]}
         onPress={handleAddVehicle}
         activeOpacity={0.8}
       >
-        <Ionicons name="add" size={28} color={WHITE} />
+        <Ionicons name="add" size={28} color={colors.white} />
       </TouchableOpacity>
 
-      {/* Helper Text */}
-      <View style={styles.helperBox}>
-        <Ionicons name="information-circle" size={16} color={PRIMARY} />
-        <Text style={styles.helperText}>
-          Tekan lama untuk menghapus kendaraan
+      <View style={[styles.helperBox, { backgroundColor: colors.surfaceContainerLow }]}>
+        <Ionicons name="information-circle" size={16} color={colors.primaryContainer} />
+        <Text style={[styles.helperText, { color: colors.onSurfaceVariant }]}>
+          {t('vehicles.longPressHint')}
         </Text>
       </View>
     </SafeAreaView>
@@ -202,166 +213,50 @@ export const KendaraanSayaScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: WHITE,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: WHITE,
-    borderBottomWidth: 1,
-    borderBottomColor: GRAY_LIGHT,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
-  },
-  countSection: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    backgroundColor: GRAY_LIGHT,
-  },
-  countText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: TEXT_GRAY,
-  },
-  listContent: {
-    padding: 20,
-    paddingBottom: 100,
-  },
-  vehicleCard: {
-    flexDirection: 'row',
-    backgroundColor: WHITE,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: GRAY_LIGHT,
-  },
+  container: { flex: 1 },
+  countSection: { paddingHorizontal: 20, paddingVertical: 12 },
+  countText: { fontSize: 14, fontWeight: '600' },
+  listContent: {},
+  vehicleCard: { marginBottom: 16, padding: 16 },
+  vehicleRow: { flexDirection: 'row', alignItems: 'flex-start' },
   vehicleIcon: {
     width: 60,
     height: 60,
-    borderRadius: 30,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 16,
   },
-  motorIcon: {
-    backgroundColor: PRIMARY,
-  },
-  mobilIcon: {
-    backgroundColor: '#FF6B6B',
-  },
-  vehicleInfo: {
-    flex: 1,
-  },
-  plateNumber: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginBottom: 8,
-  },
-  vehicleDetails: {
-    marginBottom: 8,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  detailText: {
-    fontSize: 13,
-    color: TEXT_GRAY,
-    marginLeft: 6,
-  },
+  vehicleInfo: { flex: 1 },
+  plateNumber: { fontSize: 18, fontWeight: '700', marginBottom: 8 },
+  vehicleDetails: { marginBottom: 8 },
+  detailRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
+  detailText: { fontSize: 13, marginLeft: 6 },
   nfcBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     paddingHorizontal: 10,
     paddingVertical: 4,
-    backgroundColor: 'rgba(0, 119, 182, 0.1)',
-    borderRadius: 12,
   },
-  nfcText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: PRIMARY,
-    marginLeft: 4,
-  },
-  moreButton: {
-    padding: 8,
-  },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 80,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    textAlign: 'center',
-    marginBottom: 24,
-    paddingHorizontal: 40,
-  },
-  emptyButton: {
-    backgroundColor: PRIMARY,
-    paddingHorizontal: 32,
-    paddingVertical: 14,
-    borderRadius: 12,
-  },
-  emptyButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: WHITE,
-  },
+  nfcText: { fontSize: 11, fontWeight: '600', marginLeft: 4 },
+  moreButton: { padding: 8 },
+  emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 80, gap: 12 },
+  emptyTitle: { fontWeight: '700', marginTop: 16 },
+  emptyText: { fontSize: 14, textAlign: 'center', marginBottom: 12, paddingHorizontal: 40 },
   fab: {
     position: 'absolute',
     bottom: 80,
     right: 20,
     width: 64,
     height: 64,
-    borderRadius: 32,
-    backgroundColor: PRIMARY,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: PRIMARY,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
   },
   helperBox: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 12,
-    backgroundColor: GRAY_LIGHT,
   },
-  helperText: {
-    fontSize: 12,
-    color: TEXT_GRAY,
-    marginLeft: 6,
-  },
+  helperText: { fontSize: 12, marginLeft: 6 },
 });

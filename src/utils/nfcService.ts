@@ -6,8 +6,33 @@ import { Platform } from 'react-native';
 import NfcManager, { NfcTech, Ndef } from 'react-native-nfc-manager';
 import { NFCTagData } from '../data/types';
 
+/** Default ceiling for how long we wait for a physical tag tap before giving up. */
+const DEFAULT_NFC_TIMEOUT_MS = 20000;
+
 class NFCServiceClass {
   private initialized = false;
+
+  /**
+   * Races a pending NFC hardware call against a timeout. Without this,
+   * NfcManager.requestTechnology() waits indefinitely for a physical tag
+   * tap — if the admin/petugas never taps a tag (or is testing on an
+   * emulator with no NFC hardware), the UI would spin forever with no
+   * error and no way out except force-closing the app.
+   */
+  private withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(timeoutMessage)), ms);
+      promise
+        .then((value) => {
+          clearTimeout(timer);
+          resolve(value);
+        })
+        .catch((error) => {
+          clearTimeout(timer);
+          reject(error);
+        });
+    });
+  }
 
   async init(): Promise<void> {
     // Skip NFC init on web platform
@@ -40,7 +65,7 @@ class NFCServiceClass {
     }
   }
 
-  async readTag(): Promise<NFCTagData> {
+  async readTag(timeoutMs: number = DEFAULT_NFC_TIMEOUT_MS): Promise<NFCTagData> {
     // Mock for web platform
     if (Platform.OS === 'web') {
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -51,7 +76,11 @@ class NFCServiceClass {
     }
     
     try {
-      await NfcManager.requestTechnology(NfcTech.Ndef);
+      await this.withTimeout(
+        NfcManager.requestTechnology(NfcTech.Ndef),
+        timeoutMs,
+        'Tidak ada tag NFC yang terdeteksi. Tempelkan tag ke bagian belakang ponsel lalu coba lagi.'
+      );
       
       const tag = await NfcManager.getTag();
       const id = tag?.id || `NFC${Date.now()}`;
@@ -79,7 +108,7 @@ class NFCServiceClass {
     }
   }
 
-  async writeTag(text: string): Promise<void> {
+  async writeTag(text: string, timeoutMs: number = DEFAULT_NFC_TIMEOUT_MS): Promise<void> {
     // Mock for web platform
     if (Platform.OS === 'web') {
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -88,7 +117,11 @@ class NFCServiceClass {
     }
     
     try {
-      await NfcManager.requestTechnology(NfcTech.Ndef);
+      await this.withTimeout(
+        NfcManager.requestTechnology(NfcTech.Ndef),
+        timeoutMs,
+        'Tidak ada tag NFC yang terdeteksi. Tempelkan tag ke bagian belakang ponsel lalu coba lagi.'
+      );
       
       const bytes = Ndef.encodeMessage([Ndef.textRecord(text)]);
       await NfcManager.ndefHandler.writeNdefMessage(bytes);

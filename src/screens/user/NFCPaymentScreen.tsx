@@ -18,25 +18,29 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import NfcManager, { NfcTech, Ndef } from 'react-native-nfc-manager';
+import { useTranslation } from 'react-i18next';
+import NfcManager, { NfcTech } from 'react-native-nfc-manager';
 import { useAppSelector, useAppDispatch } from '../../redux/hooks';
-import { deductBalance } from '../../redux/slices/userSlice';
 import { addTransaction } from '../../redux/slices/transactionSlice';
 import { updateUserBalance } from '../../redux/slices/authSlice_api';
-import * as MarkirAPI from '../../data/api/markir-api';
-
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const GRAY_LIGHT = '#F5F5F5';
-const TEXT_DARK = '#171717';
-const TEXT_GRAY = '#757575';
-const SUCCESS = '#2ecc71';
-const ERROR = '#EF4444';
+import { useParkingPaymentMutation } from '../../hooks/mutations/useParkingPaymentMutation';
+import { useHaptics } from '../../hooks/useHaptics';
+import { useAppConfig } from '../../hooks/queries/useAppConfigQuery';
+import { useTheme } from '../../theme/ThemeContext';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { ClayButton } from '../../components/ui/ClayButton';
+import { MascotConeFAB } from '../../components/neo3d/MascotConeFAB';
 
 export const NFCPaymentScreen = ({ navigation }: any) => {
+  const { t } = useTranslation();
+  const { tokens, isDark } = useTheme();
   const dispatch = useAppDispatch();
   const { user } = useAppSelector((state) => state.auth);
   const { balance } = useAppSelector((state) => state.user);
+  const parkingPayment = useParkingPaymentMutation();
+  const { triggerSuccess, triggerError } = useHaptics();
+  const { config } = useAppConfig();
+  const parkingTariff = config.parking_tariff;
   const [isNFCSupported, setIsNFCSupported] = useState<boolean | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanAnimation] = useState(new Animated.Value(1));
@@ -89,28 +93,23 @@ export const NFCPaymentScreen = ({ navigation }: any) => {
 
   const enableNFC = async () => {
     if (Platform.OS === 'android') {
-      Alert.alert(
-        'Aktifkan NFC',
-        'Untuk menggunakan fitur pembayaran NFC, silakan aktifkan NFC di pengaturan perangkat Anda.',
-        [
-          { text: 'Batal', style: 'cancel' },
-          {
-            text: 'Buka Pengaturan',
-            onPress: () => {
-              // In real app: Linking.openSettings()
-              Alert.alert('Info', 'Buka Settings > Connected devices > Connection preferences > NFC');
-            },
+      Alert.alert(t('nfc.enableTitle'), t('nfc.enableMessage'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('nfc.openSettings'),
+          onPress: () => {
+            Alert.alert(t('common.appName'), t('nfc.settingsHint'));
           },
-        ]
-      );
+        },
+      ]);
     } else {
-      Alert.alert('NFC', 'NFC tidak didukung di platform ini. Gunakan perangkat Android dengan NFC.');
+      Alert.alert(t('nfc.title'), t('nfc.notSupportedMessage'));
     }
   };
 
   const startNFCScan = async () => {
     if (!isNFCSupported) {
-      Alert.alert('NFC Tidak Didukung', 'Perangkat Anda tidak mendukung NFC atau NFC belum diaktifkan.');
+      Alert.alert(t('nfc.notSupported'), t('nfc.notSupportedMessage'));
       return;
     }
 
@@ -130,9 +129,9 @@ export const NFCPaymentScreen = ({ navigation }: any) => {
       console.log('NFC Scan Error:', error);
       
       if (error.toString().includes('cancelled')) {
-        Alert.alert('Scan Dibatalkan', 'Anda membatalkan scan NFC.');
+        Alert.alert(t('nfc.scanCancelled'), t('nfc.scanCancelledMessage'));
       } else {
-        Alert.alert('Error', 'Gagal membaca NFC tag. Pastikan NFC aktif dan tag berada dekat dengan perangkat.');
+        Alert.alert(t('common.error'), t('nfc.readError'));
       }
     } finally {
       setIsScanning(false);
@@ -140,245 +139,246 @@ export const NFCPaymentScreen = ({ navigation }: any) => {
     }
   };
 
-  const processNFCPayment = async (tag: any) => {
+  const processNFCPayment = async (tag: { id?: string }) => {
     try {
-      console.log('🔹 Processing NFC Payment for tag:', tag.id);
-      
-      // Step 1: Scan NFC tag to get vehicle and owner data
-      const nfcUid = tag.id || 'NFC-UID-001'; // Use tag.id or default for testing
-      console.log('📡 Calling MarkirAPI.nfcScan with:', nfcUid);
-      
-      const scanResponse = await MarkirAPI.nfcScan(nfcUid);
-      
-      if (!scanResponse.success) {
-        Alert.alert('❌ Kendaraan Tidak Terdaftar', scanResponse.message || 'NFC tag tidak ditemukan di database.');
+      const nfcUid = tag.id;
+
+      if (!nfcUid) {
+        Alert.alert(t('nfc.invalidTag'), t('nfc.invalidTagMessage'));
         return;
       }
-      
-      const { vehicle, owner, last_transaction } = scanResponse.data;
-      console.log('✅ NFC Scan Success:', { vehicle, owner });
-      
-      // Step 2: Generate parking fee and location
-      const parkingFee = Math.floor(Math.random() * 5000) + 2000; // Rp 2000 - 7000
-      const location = ['Parkiran Mall', 'Kampus UIGM', 'Stasiun Kereta', 'Bandara'][
-        Math.floor(Math.random() * 4)
-      ];
-      
-      // Get current balance from Redux (user's actual balance)
-      const currentBalance = balance || owner.saldo_ewallet || 0;
-      console.log('💰 Current balance:', currentBalance);
-      
-      // Step 3: Check if balance is sufficient
-      const newBalance = currentBalance - parkingFee;
-      const statusBayar = newBalance >= 0 ? 'LUNAS' : 'TERTUNGGAK';
-      
-      // LANGSUNG KURANGI SALDO di Redux terlebih dahulu
-      if (statusBayar === 'LUNAS') {
-        dispatch(updateUserBalance(newBalance));
-        dispatch(deductBalance(parkingFee));
-        console.log('✅ Saldo dikurangi:', parkingFee, 'Saldo baru:', newBalance);
+
+      if (!user?.id) {
+        Alert.alert(t('nfc.invalidSession'), t('nfc.invalidSessionMessage'));
+        return;
       }
-      
-      // Step 4: Create transaction via backend
-      console.log('💳 Creating transaction:', { nfcUid, parkingFee, location, currentBalance });
-      
-      const transactionResponse = await MarkirAPI.createTransaction({
-        nfc_uid: nfcUid,
-        petugas_id: typeof user?.id === 'number' ? user.id : 1, // Admin/petugas ID
-        amount_charged: parkingFee,
-        location: location,
+
+      const paymentResult = await parkingPayment.mutateAsync({
+        nfcUid,
+        tariff: parkingTariff,
+        petugasId: user.id,
+        optimisticUserId: user.id,
       });
-      
-      if (!transactionResponse.success) {
-        Alert.alert('❌ Transaksi Gagal', transactionResponse.message || 'Gagal membuat transaksi.');
+
+      if (!paymentResult.success) {
+        void triggerError();
+        Alert.alert(
+          paymentResult.message?.toLowerCase().includes('terdaftar')
+            ? t('nfc.unregisteredTag')
+            : t('nfc.transactionFailed'),
+          paymentResult.message ?? t('nfc.transactionFailed')
+        );
         return;
       }
-      
-      const { transaction_id, status_bayar: backendStatus, initial_balance, final_balance, timestamp } = transactionResponse.data;
-      console.log('✅ Transaction Created:', { transaction_id, backendStatus });
-      
-      // Step 5: Sync with backend balance jika berbeda
-      if (backendStatus === 'LUNAS') {
-        dispatch(updateUserBalance(final_balance));
+
+      if (paymentResult.status === 'LUNAS') {
+        dispatch(updateUserBalance(paymentResult.balance));
       }
-      
-      // Step 6: Add transaction to Redux for local state
+
       const localTransaction = {
-        id: `TRX${transaction_id}`,
-        userId: user?.id || 'UNKNOWN',
-        vehicleId: `VH${vehicle.motorcycle_id}`,
-        locationId: 'LOC' + Math.floor(Math.random() * 1000),
+        id: `TRX${Date.now()}`,
+        userId: user.id,
+        vehicleId: nfcUid,
+        locationId: 'MARKIR',
         type: 'parking' as const,
-        amount: parkingFee,
-        status: statusBayar === 'LUNAS' ? 'completed' as const : 'failed' as const,
+        amount: parkingTariff,
+        status: paymentResult.status === 'LUNAS' ? ('completed' as const) : ('failed' as const),
         paymentMethod: 'NFC',
-        createdAt: timestamp,
-        description: `${statusBayar} - Parkir di ${location}`,
-        location: location,
+        createdAt: new Date().toISOString(),
+        description: `${paymentResult.status} - Parkir MARKIR`,
+        location: 'Parkir MARKIR',
       };
-      
+
       dispatch(addTransaction(localTransaction));
       setLastTransaction(localTransaction);
-      
-      // Step 7: Show appropriate alert based on status
-      if (statusBayar === 'LUNAS') {
+
+      if (paymentResult.status === 'LUNAS') {
+        void triggerSuccess();
         Alert.alert(
-          '✅ Pembayaran Berhasil!',
-          `Status: LUNAS\n\nKendaraan: ${vehicle.plat_nomor} (${vehicle.merk})\nPemilik: ${owner.name}\nLokasi: ${location}\nBiaya: Rp ${parkingFee.toLocaleString('id-ID')}\n\nSaldo Awal: Rp ${currentBalance.toLocaleString('id-ID')}\nSaldo Akhir: Rp ${newBalance.toLocaleString('id-ID')}`,
+          t('nfc.paymentSuccess'),
+          `${t('history.statusLunas')}\n\n${t('nfc.fee')} ${t('common.currency')} ${parkingTariff.toLocaleString('id-ID')}\n${t('nfc.yourBalance')}: ${t('common.currency')} ${paymentResult.balance.toLocaleString('id-ID')}${paymentResult.message ? `\n\n${paymentResult.message}` : ''}`,
           [{ text: 'OK', onPress: () => navigation.goBack() }]
         );
       } else {
-        // TERTUNGGAK
+        void triggerError();
         Alert.alert(
-          '⚠️ Saldo Tidak Cukup',
-          `Status: TERTUNGGAK\n\nKendaraan: ${vehicle.plat_nomor} (${vehicle.merk})\nPemilik: ${owner.name}\nSaldo: Rp ${currentBalance.toLocaleString('id-ID')}\nBiaya Parkir: Rp ${parkingFee.toLocaleString('id-ID')}\n\nKekurangan: Rp ${(parkingFee - currentBalance).toLocaleString('id-ID')}\n\nSilakan top-up saldo Anda.`,
+          t('nfc.insufficientBalance'),
+          `${t('history.statusTertunggak')}\n\n${t('nfc.yourBalance')}: ${t('common.currency')} ${paymentResult.balance.toLocaleString('id-ID')}\n${t('nfc.fee')} ${t('common.currency')} ${parkingTariff.toLocaleString('id-ID')}${paymentResult.message ? `\n\n${paymentResult.message}` : ''}`,
           [
-            { text: 'Batal', style: 'cancel' },
-            { text: 'Top Up', onPress: () => navigation.navigate('TopUp') }
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('nfc.topUp'), onPress: () => navigation.navigate('TopUp') },
           ]
         );
       }
-      
-    } catch (error: any) {
-      console.error('❌ Payment error:', error);
-      const errorMessage = error.response?.data?.message || error.message || 'Terjadi kesalahan saat memproses pembayaran.';
-      Alert.alert('❌ Pembayaran Gagal', errorMessage);
+    } catch (error: unknown) {
+      void triggerError();
+      const errorMessage =
+        error instanceof Error ? error.message : t('nfc.paymentFailed');
+      Alert.alert(t('nfc.paymentFailed'), errorMessage);
     }
   };
 
   const simulateNFCPayment = () => {
-    Alert.alert(
-      'Mode Simulasi',
-      'Anda akan melakukan simulasi pembayaran NFC (tanpa tag fisik). Lanjutkan?',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Simulasi',
-          onPress: async () => {
-            setIsScanning(true);
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            await processNFCPayment({ id: 'SIMULATED_TAG' });
-            setIsScanning(false);
-          },
+    Alert.alert(t('nfc.simulateTitle'), t('nfc.simulateMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('nfc.simulateAction'),
+        onPress: async () => {
+          setIsScanning(true);
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          await processNFCPayment({ id: 'SIMULATED_TAG' });
+          setIsScanning(false);
         },
-      ]
-    );
+      },
+    ]);
   };
 
   if (isNFCSupported === null) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={[styles.container, { backgroundColor: tokens.colors.background }]}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={PRIMARY} />
-          <Text style={styles.loadingText}>Memeriksa dukungan NFC...</Text>
+          <ActivityIndicator size="large" color={tokens.colors.primaryContainer} />
+          <Text style={[styles.loadingText, { color: tokens.colors.onSurfaceVariant }]}>
+            {t('nfc.checking')}
+          </Text>
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={WHITE} />
-      
-      {/* Header */}
-      <View style={styles.header}>
+    <SafeAreaView style={[styles.container, { backgroundColor: tokens.colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={tokens.colors.surface} />
+
+      <View style={[styles.header, { backgroundColor: tokens.colors.surface, borderBottomColor: tokens.colors.outlineVariant }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={TEXT_DARK} />
+          <Ionicons name="arrow-back" size={24} color={tokens.colors.onSurface} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>NFC Payment</Text>
-        <View style={{ width: 40 }} />
+        <Text style={[styles.headerTitle, { color: tokens.colors.onSurface }]}>{t('nfc.title')}</Text>
+        <MascotConeFAB size={36} />
       </View>
 
       <View style={styles.content}>
-        {/* NFC Status Card */}
-        <View style={[styles.statusCard, !isNFCSupported && styles.statusCardError]}>
+        <ClayCard
+          style={[
+            styles.statusCard,
+            { borderColor: isNFCSupported ? tokens.colors.success : tokens.colors.error },
+          ]}
+        >
           <Ionicons
             name={isNFCSupported ? 'checkmark-circle' : 'close-circle'}
             size={40}
-            color={isNFCSupported ? SUCCESS : ERROR}
+            color={isNFCSupported ? tokens.colors.success : tokens.colors.error}
           />
-          <Text style={styles.statusTitle}>
-            {isNFCSupported ? 'NFC Siap Digunakan' : 'NFC Tidak Aktif'}
+          <Text style={[styles.statusTitle, { color: tokens.colors.onSurface }]}>
+            {isNFCSupported ? t('nfc.ready') : t('nfc.notActive')}
           </Text>
-          <Text style={styles.statusText}>
-            {isNFCSupported
-              ? 'Perangkat Anda mendukung NFC dan siap untuk pembayaran'
-              : 'Aktifkan NFC di pengaturan perangkat untuk menggunakan fitur ini'}
+          <Text style={[styles.statusText, { color: tokens.colors.onSurfaceVariant }]}>
+            {isNFCSupported ? t('nfc.readyDesc') : t('nfc.notActiveDesc')}
           </Text>
           {!isNFCSupported && (
-            <TouchableOpacity style={styles.enableButton} onPress={enableNFC}>
-              <Text style={styles.enableButtonText}>Aktifkan NFC</Text>
-            </TouchableOpacity>
+            <ClayButton label={t('nfc.enableNfc')} onPress={enableNFC} variant="primary" style={styles.enableBtn} />
           )}
-        </View>
+        </ClayCard>
 
-        {/* Balance Card */}
-        <View style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>Saldo Anda</Text>
-          <Text style={styles.balanceAmount}>
-            Rp {(balance || 0).toLocaleString('id-ID')}
+        <ClayCard style={[styles.balanceCard, { backgroundColor: tokens.colors.primaryContainer }]}>
+          <Text style={[styles.balanceLabel, { color: tokens.colors.onPrimaryContainer }]}>
+            {t('nfc.yourBalance')}
           </Text>
-        </View>
+          <Text style={[styles.balanceAmount, { color: tokens.colors.onPrimary }]}>
+            {t('common.currency')} {(balance || 0).toLocaleString('id-ID')}
+          </Text>
+        </ClayCard>
 
-        {/* Scan Button */}
         <Animated.View style={{ transform: [{ scale: scanAnimation }] }}>
           <TouchableOpacity
-            style={[styles.scanButton, isScanning && styles.scanButtonActive]}
+            style={[
+              styles.scanButton,
+              tokens.shadows.clayButton,
+              {
+                backgroundColor: isScanning ? tokens.colors.primaryDark : tokens.colors.accentOrange,
+              },
+            ]}
             onPress={startNFCScan}
             disabled={isScanning || !isNFCSupported}
           >
             {isScanning ? (
               <>
-                <ActivityIndicator size="large" color={WHITE} />
-                <Text style={styles.scanButtonText}>Menunggu NFC Tag...</Text>
-                <Text style={styles.scanButtonSubtext}>Tempelkan tag NFC ke ponsel</Text>
+                <ActivityIndicator size="large" color={tokens.colors.white} />
+                <Text style={[styles.scanButtonText, { color: tokens.colors.white }]}>
+                  {t('nfc.waitingTag')}
+                </Text>
+                <Text style={[styles.scanButtonSubtext, { color: 'rgba(255,255,255,0.85)' }]}>
+                  {t('nfc.waitingTagSub')}
+                </Text>
               </>
             ) : (
               <>
-                <Ionicons name="scan" size={64} color={WHITE} />
-                <Text style={styles.scanButtonText}>Tap untuk Scan NFC</Text>
-                <Text style={styles.scanButtonSubtext}>Tempelkan ponsel ke tag NFC parkir</Text>
+                <Ionicons name="scan" size={64} color={tokens.colors.white} />
+                <Text style={[styles.scanButtonText, { color: tokens.colors.white }]}>
+                  {t('nfc.tapToScan')}
+                </Text>
+                <Text style={[styles.scanButtonSubtext, { color: 'rgba(255,255,255,0.85)' }]}>
+                  {t('nfc.tapToScanSub')}
+                </Text>
               </>
             )}
           </TouchableOpacity>
         </Animated.View>
 
-        {/* Simulate Button (untuk testing di web/device tanpa NFC) */}
-        <TouchableOpacity style={styles.simulateButton} onPress={simulateNFCPayment}>
-          <Ionicons name="play-circle-outline" size={20} color={PRIMARY} />
-          <Text style={styles.simulateButtonText}>Mode Simulasi (Testing)</Text>
+        <TouchableOpacity
+          style={[styles.simulateButton, { backgroundColor: tokens.colors.surface, borderColor: tokens.colors.primaryContainer }]}
+          onPress={simulateNFCPayment}
+        >
+          <Ionicons name="play-circle-outline" size={20} color={tokens.colors.primaryContainer} />
+          <Text style={[styles.simulateButtonText, { color: tokens.colors.primaryContainer }]}>
+            {t('nfc.simulate')}
+          </Text>
         </TouchableOpacity>
 
-        {/* Last Transaction */}
         {lastTransaction && (
-          <View style={styles.lastTransactionCard}>
-            <Text style={styles.lastTransactionTitle}>Transaksi Terakhir</Text>
+          <ClayCard style={styles.lastTransactionCard}>
+            <Text style={[styles.lastTransactionTitle, { color: tokens.colors.onSurface }]}>
+              {t('nfc.lastTransaction')}
+            </Text>
             <View style={styles.transactionRow}>
-              <Text style={styles.transactionLabel}>Lokasi:</Text>
-              <Text style={styles.transactionValue}>{lastTransaction.location}</Text>
-            </View>
-            <View style={styles.transactionRow}>
-              <Text style={styles.transactionLabel}>Biaya:</Text>
-              <Text style={styles.transactionValue}>
-                Rp {lastTransaction.amount.toLocaleString('id-ID')}
+              <Text style={[styles.transactionLabel, { color: tokens.colors.onSurfaceVariant }]}>
+                {t('nfc.location')}
+              </Text>
+              <Text style={[styles.transactionValue, { color: tokens.colors.onSurface }]}>
+                {lastTransaction.location}
               </Text>
             </View>
             <View style={styles.transactionRow}>
-              <Text style={styles.transactionLabel}>Status:</Text>
-              <Text style={[styles.transactionValue, styles.transactionSuccess]}>
+              <Text style={[styles.transactionLabel, { color: tokens.colors.onSurfaceVariant }]}>
+                {t('nfc.fee')}
+              </Text>
+              <Text style={[styles.transactionValue, { color: tokens.colors.onSurface }]}>
+                {t('common.currency')} {lastTransaction.amount.toLocaleString('id-ID')}
+              </Text>
+            </View>
+            <View style={styles.transactionRow}>
+              <Text style={[styles.transactionLabel, { color: tokens.colors.onSurfaceVariant }]}>
+                {t('nfc.status')}
+              </Text>
+              <Text style={[styles.transactionValue, { color: tokens.colors.success }]}>
                 {lastTransaction.status}
               </Text>
             </View>
-          </View>
+          </ClayCard>
         )}
 
-        {/* Info */}
-        <View style={styles.infoCard}>
-          <Ionicons name="information-circle-outline" size={20} color={PRIMARY} />
-          <Text style={styles.infoText}>
-            Pastikan NFC aktif dan tempelkan ponsel Anda ke tag NFC yang tersedia di area parkir.
-            Pembayaran akan otomatis terpotong dari saldo Anda.
-          </Text>
+        <View
+          style={[
+            styles.infoCard,
+            {
+              backgroundColor: tokens.colors.surfaceContainerLow,
+              borderLeftColor: tokens.colors.marineBlue,
+            },
+          ]}
+        >
+          <Ionicons name="information-circle-outline" size={20} color={tokens.colors.marineBlue} />
+          <Text style={[styles.infoText, { color: tokens.colors.onSurface }]}>{t('nfc.info')}</Text>
         </View>
       </View>
     </SafeAreaView>
@@ -386,180 +386,73 @@ export const NFCPaymentScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: GRAY_LIGHT,
-  },
+  container: { flex: 1 },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: TEXT_GRAY,
-  },
+  loadingText: { marginTop: 16, fontSize: 16 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: WHITE,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
   },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
-  },
-  content: {
-    flex: 1,
-    padding: 20,
-  },
+  backButton: { padding: 8 },
+  headerTitle: { fontSize: 18, fontWeight: '700' },
+  content: { flex: 1, padding: 20 },
   statusCard: {
-    backgroundColor: WHITE,
-    padding: 20,
-    borderRadius: 16,
     alignItems: 'center',
     marginBottom: 20,
     borderWidth: 2,
-    borderColor: SUCCESS,
-  },
-  statusCardError: {
-    borderColor: ERROR,
+    padding: 20,
   },
   statusTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: TEXT_DARK,
     marginTop: 12,
     marginBottom: 8,
   },
-  statusText: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  enableButton: {
-    marginTop: 16,
-    backgroundColor: PRIMARY,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-  },
-  enableButtonText: {
-    color: WHITE,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  balanceCard: {
-    backgroundColor: PRIMARY,
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 24,
-  },
-  balanceLabel: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
-    marginBottom: 4,
-  },
-  balanceAmount: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: WHITE,
-  },
+  statusText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  enableBtn: { marginTop: 16, alignSelf: 'stretch' },
+  balanceCard: { marginBottom: 24, padding: 20 },
+  balanceLabel: { fontSize: 14, marginBottom: 4 },
+  balanceAmount: { fontSize: 28, fontWeight: '700' },
   scanButton: {
-    backgroundColor: PRIMARY,
     padding: 40,
     borderRadius: 24,
     alignItems: 'center',
     marginBottom: 16,
-    shadowColor: PRIMARY,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
   },
-  scanButtonActive: {
-    backgroundColor: '#005F8C',
-  },
-  scanButtonText: {
-    color: WHITE,
-    fontSize: 20,
-    fontWeight: '700',
-    marginTop: 16,
-  },
-  scanButtonSubtext: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 14,
-    marginTop: 8,
-  },
+  scanButtonText: { fontSize: 20, fontWeight: '700', marginTop: 16 },
+  scanButtonSubtext: { fontSize: 14, marginTop: 8 },
   simulateButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: WHITE,
     padding: 14,
     borderRadius: 12,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: PRIMARY,
   },
-  simulateButtonText: {
-    color: PRIMARY,
-    fontSize: 15,
-    fontWeight: '600',
-    marginLeft: 8,
-  },
-  lastTransactionCard: {
-    backgroundColor: WHITE,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 20,
-  },
-  lastTransactionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginBottom: 12,
-  },
+  simulateButtonText: { fontSize: 15, fontWeight: '600', marginLeft: 8 },
+  lastTransactionCard: { marginBottom: 20, padding: 16 },
+  lastTransactionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 12 },
   transactionRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 8,
   },
-  transactionLabel: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-  },
-  transactionValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: TEXT_DARK,
-  },
-  transactionSuccess: {
-    color: SUCCESS,
-  },
+  transactionLabel: { fontSize: 14 },
+  transactionValue: { fontSize: 14, fontWeight: '600' },
   infoCard: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(0, 119, 182, 0.05)',
     padding: 16,
     borderRadius: 12,
     borderLeftWidth: 4,
-    borderLeftColor: PRIMARY,
   },
-  infoText: {
-    flex: 1,
-    marginLeft: 12,
-    fontSize: 13,
-    color: TEXT_DARK,
-    lineHeight: 20,
-  },
+  infoText: { flex: 1, marginLeft: 12, fontSize: 13, lineHeight: 20 },
 });

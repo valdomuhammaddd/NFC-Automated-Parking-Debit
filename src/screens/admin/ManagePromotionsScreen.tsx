@@ -2,10 +2,10 @@
  * MARKIR - Manage Promotions Screen (CRUD)
  * @author Valdo Muhammad
  * @description Admin screen to manage promotions: Create, Read, Update, Delete
- * ✅ Connected to Backend API
+ * Connected to Supabase Cloud
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -19,29 +19,39 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card } from '../../components/Card';
-import { Button } from '../../components/Button';
-import { colors, spacing, fontSize } from '../../theme';
 import { useNavigation } from '@react-navigation/native';
-import * as MarkirAPI from '../../data/api/markir-api';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '../../theme/ThemeContext';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { ClayInput } from '../../components/ui/ClayInput';
+import { ClayButton } from '../../components/ui/ClayButton';
+import * as PromotionService from '../../services/promotionService';
+import { usePromotionsQuery } from '../../hooks/queries/usePromotionsQuery';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../../lib/queryKeys';
+import { mapPromotionToAdminItem, type AdminPromotionListItem } from '../../utils/promotionMapper';
 
-interface Promotion {
-  id: string;
-  title: string;
-  description: string;
-  discount: number;
-  discountType: 'percentage' | 'fixed';
-  code: string;
-  validUntil: string;
-  isActive: boolean;
-}
+type Promotion = AdminPromotionListItem;
 
 export const ManagePromotionsScreen = () => {
   const navigation = useNavigation();
-  
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { colors, spacing, typography, radius } = tokens;
+  const queryClient = useQueryClient();
+  const {
+    data: remotePromotions = [],
+    isLoading,
+    isFetching,
+    refetch,
+  } = usePromotionsQuery();
+  const promotions = useMemo(
+    () => remotePromotions.map(mapPromotionToAdminItem),
+    [remotePromotions]
+  );
+
+  const [saving, setSaving] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -56,49 +66,13 @@ export const ManagePromotionsScreen = () => {
   const [formCode, setFormCode] = useState('');
   const [formValidUntil, setFormValidUntil] = useState('');
 
-  // Load promotions from API
-  useEffect(() => {
-    loadPromotions();
-  }, []);
+  const invalidatePromotions = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.promotions() });
 
-  const loadPromotions = async () => {
-    try {
-      setLoading(true);
-      console.log('📡 Loading promotions from API...');
-      const response = await MarkirAPI.getPromotions();
-      console.log('📥 API Response:', response);
-      
-      if (response.success && response.data) {
-        // Transform API data to component format
-        const transformedData = response.data.map((promo: any) => {
-          const transformed = {
-            id: promo.promotion_id?.toString() || promo.id?.toString(),
-            title: promo.title,
-            description: promo.description,
-            discount: promo.discount_value,
-            discountType: promo.discount_type,
-            code: promo.code,
-            validUntil: promo.valid_until?.split('T')[0] || '2025-12-31',
-            isActive: promo.is_active !== undefined ? promo.is_active : true,
-          };
-          console.log('🔄 Transformed:', promo.promotion_id, '→', transformed.id, transformed.title);
-          return transformed;
-        });
-        setPromotions(transformedData);
-        console.log('✅ Loaded', transformedData.length, 'promotions:', transformedData.map((p: any) => `${p.id}:${p.title}`));
-      }
-    } catch (error) {
-      console.error('❌ Error loading promotions:', error);
-      Alert.alert('Error', 'Gagal memuat data promosi');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  const filteredPromotions = promotions.filter((promo) =>
-    promo.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    promo.code.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredPromotions = promotions.filter(
+    (promo) =>
+      promo.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      promo.code.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const handleAddNew = () => {
@@ -120,78 +94,54 @@ export const ManagePromotionsScreen = () => {
   };
 
   const handleDelete = async (promo: Promotion) => {
-    Alert.alert(
-      'Konfirmasi Hapus',
-      `Yakin ingin menghapus promosi "${promo.title}"?`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              console.log('🗑️ Deleting promotion ID:', promo.id, 'Type:', typeof promo.id);
-              const promotionId = parseInt(promo.id);
-              console.log('🗑️ Parsed ID:', promotionId);
-              
-              // Don't show loading during delete
-              const response = await MarkirAPI.deletePromotion(promotionId);
-              console.log('✅ Delete response:', response);
-              
-              // Manually remove from state instead of reloading
-              setPromotions(prevPromotions => prevPromotions.filter(p => p.id !== promo.id));
-              
-              Alert.alert('✅ Berhasil', 'Promosi berhasil dihapus');
-            } catch (error: any) {
-              console.error('❌ Error deleting promotion:', error);
-              console.error('❌ Error details:', error.response?.data || error.message);
-              Alert.alert('Error', `Gagal menghapus promosi: ${error.response?.data?.message || error.message}`);
-            }
-          },
+    Alert.alert(t('admin.promotions.deleteTitle'), t('admin.promotions.deleteConfirm', { title: promo.title }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('admin.promotions.delete'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            console.log('🗑️ Deleting promotion ID:', promo.id, 'Type:', typeof promo.id);
+            const promotionId = parseInt(promo.id);
+            console.log('🗑️ Parsed ID:', promotionId);
+
+            await PromotionService.deletePromotion(parseInt(promo.id, 10));
+            await invalidatePromotions();
+
+            Alert.alert(`✅ ${t('common.success')}`, t('admin.promotions.deleteSuccess'));
+          } catch (error: any) {
+            console.error('❌ Error deleting promotion:', error);
+            console.error('❌ Error details:', error.response?.data || error.message);
+            Alert.alert(
+              t('common.error'),
+              `${t('admin.promotions.deleteError')}: ${error.response?.data?.message || error.message}`
+            );
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const handleToggleActive = async (promo: Promotion) => {
     try {
-      console.log('🔄 Toggling promotion status:', promo.id);
-      
-      // Optimistic update - update UI immediately
-      setPromotions(prevPromotions =>
-        prevPromotions.map(p =>
-          p.id === promo.id ? { ...p, isActive: !p.isActive } : p
-        )
-      );
-      
-      // Then call API in background
-      await MarkirAPI.updatePromotion(parseInt(promo.id), {
+      await PromotionService.updatePromotion(parseInt(promo.id, 10), {
         is_active: !promo.isActive,
       });
-      
-      console.log('✅ Toggle completed');
+      await invalidatePromotions();
     } catch (error) {
       console.error('❌ Error toggling promotion:', error);
-      
-      // Revert on error
-      setPromotions(prevPromotions =>
-        prevPromotions.map(p =>
-          p.id === promo.id ? { ...p, isActive: promo.isActive } : p
-        )
-      );
-      
-      Alert.alert('Error', 'Gagal mengubah status promosi');
+      Alert.alert(t('common.error'), t('admin.promotions.toggleError'));
     }
   };
 
   const handleSave = async () => {
     if (!formTitle || !formDescription || !formDiscount || !formCode || !formValidUntil) {
-      Alert.alert('Error', 'Semua field harus diisi!');
+      Alert.alert(t('common.error'), t('admin.promotions.fillAll'));
       return;
     }
 
     try {
-      setLoading(true);
+      setSaving(true);
       const promoData = {
         title: formTitle,
         description: formDescription,
@@ -203,59 +153,21 @@ export const ManagePromotionsScreen = () => {
       };
 
       if (editMode && selectedPromo) {
-        // Update existing
-        console.log('✏️ Updating promotion:', selectedPromo.id);
-        const response = await MarkirAPI.updatePromotion(parseInt(selectedPromo.id), promoData);
-        
-        // Update in state
-        setPromotions(prevPromotions =>
-          prevPromotions.map(p =>
-            p.id === selectedPromo.id
-              ? {
-                  ...p,
-                  title: formTitle,
-                  description: formDescription,
-                  discount: parseFloat(formDiscount),
-                  discountType: formDiscountType,
-                  code: formCode.toUpperCase(),
-                  validUntil: formValidUntil,
-                }
-              : p
-          )
-        );
-        
-        Alert.alert('✅ Berhasil', 'Promosi berhasil diupdate');
+        await PromotionService.updatePromotion(parseInt(selectedPromo.id, 10), promoData);
+        Alert.alert(`✅ ${t('common.success')}`, t('admin.promotions.updateSuccess'));
       } else {
-        // Add new
-        console.log('➕ Creating new promotion');
-        const response = await MarkirAPI.createPromotion(promoData);
-        
-        // Add to state
-        if (response.success && response.data) {
-          const newPromo: Promotion = {
-            id: response.data.promotion_id?.toString() || Date.now().toString(),
-            title: formTitle,
-            description: formDescription,
-            discount: parseFloat(formDiscount),
-            discountType: formDiscountType,
-            code: formCode.toUpperCase(),
-            validUntil: formValidUntil,
-            isActive: true,
-          };
-          setPromotions(prevPromotions => [newPromo, ...prevPromotions]);
-        }
-        
-        Alert.alert('✅ Berhasil', 'Promosi baru berhasil ditambahkan');
+        await PromotionService.createPromotion(promoData);
+        Alert.alert(`✅ ${t('common.success')}`, t('admin.promotions.saveSuccess'));
       }
 
+      await invalidatePromotions();
       setShowModal(false);
       resetForm();
-      // Don't reload - we already updated state
     } catch (error) {
       console.error('❌ Error saving promotion:', error);
-      Alert.alert('Error', 'Gagal menyimpan promosi');
+      Alert.alert(t('common.error'), t('admin.promotions.saveError'));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
@@ -269,270 +181,321 @@ export const ManagePromotionsScreen = () => {
     setSelectedPromo(null);
   };
 
-  return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Kelola Promosi</Text>
-        <TouchableOpacity onPress={handleAddNew} style={styles.addButton}>
-          <Ionicons name="add" size={24} color={colors.white} />
-        </TouchableOpacity>
-      </View>
+  const formatDiscount = (promo: Promotion) =>
+    promo.discountType === 'percentage'
+      ? `${promo.discount}% OFF`
+      : `${t('common.currency')} ${promo.discount.toLocaleString('id-ID')}`;
 
-      {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color={colors.textSecondary} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Cari promosi atau kode..."
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]} edges={['top']}>
+      <ScreenHeader
+        title={t('admin.promotions.title')}
+        onBack={() => navigation.goBack()}
+        right={
+          <TouchableOpacity
+            onPress={handleAddNew}
+            style={[
+              styles.addButton,
+              { backgroundColor: colors.surfaceContainer, borderRadius: radius.full },
+            ]}
+          >
+            <Ionicons name="add" size={24} color={colors.primaryContainer} />
+          </TouchableOpacity>
+        }
+      />
+
+      <View style={[styles.searchWrapper, { paddingHorizontal: spacing.screenPadding, paddingTop: spacing.md }]}>
+        <ClayInput
+          icon="search"
+          placeholder={t('admin.promotions.searchPlaceholder')}
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholderTextColor={colors.textSecondary}
+          rightIcon={searchQuery.length > 0 ? 'close-circle' : undefined}
+          onRightIconPress={() => setSearchQuery('')}
+          style={{ marginBottom: 0 }}
         />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
-        )}
       </View>
 
-      {/* Loading Indicator */}
-      {loading && (
+      {isLoading && promotions.length === 0 && (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Memuat data...</Text>
+          <ActivityIndicator size="large" color={colors.primaryContainer} />
+          <Text style={[styles.loadingText, { color: colors.onSurfaceVariant }]}>
+            {t('admin.promotions.loading')}
+          </Text>
         </View>
       )}
 
-      {/* Promotions List */}
-      {!loading && (
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-          <View style={styles.statsCard}>
+      {(!isLoading || promotions.length > 0) && (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={{ paddingHorizontal: spacing.screenPadding, paddingBottom: spacing.xl }}
+          showsVerticalScrollIndicator={false}
+        >
+          <ClayCard style={styles.statsCard}>
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{promotions.length}</Text>
-              <Text style={styles.statLabel}>Total</Text>
+              <Text style={[styles.statValue, { color: colors.onSurface, fontSize: typography.headline.fontSize }]}>
+                {promotions.length}
+              </Text>
+              <Text style={[styles.statLabel, { color: colors.onSurfaceVariant }]}>
+                {t('admin.promotions.total')}
+              </Text>
             </View>
             <View style={styles.statItem}>
-              <Text style={[styles.statValue, styles.successText]}>
+              <Text
+                style={[
+                  styles.statValue,
+                  { color: colors.success, fontSize: typography.headline.fontSize },
+                ]}
+              >
                 {promotions.filter((p) => p.isActive).length}
               </Text>
-              <Text style={styles.statLabel}>Aktif</Text>
+              <Text style={[styles.statLabel, { color: colors.onSurfaceVariant }]}>
+                {t('admin.promotions.active')}
+              </Text>
             </View>
             <View style={styles.statItem}>
-              <Text style={[styles.statValue, styles.dangerText]}>
+              <Text
+                style={[
+                  styles.statValue,
+                  { color: colors.error, fontSize: typography.headline.fontSize },
+                ]}
+              >
                 {promotions.filter((p) => !p.isActive).length}
               </Text>
-              <Text style={styles.statLabel}>Nonaktif</Text>
+              <Text style={[styles.statLabel, { color: colors.onSurfaceVariant }]}>
+                {t('admin.promotions.inactive')}
+              </Text>
             </View>
-          </View>
+          </ClayCard>
 
-        {filteredPromotions.map((promo) => (
-          <Card key={promo.id} style={styles.promoCard}>
-            <View style={styles.promoHeader}>
-              <View style={styles.promoLeft}>
-                <View
-                  style={[
-                    styles.promoIcon,
-                    { backgroundColor: promo.isActive ? colors.successLight : colors.gray200 },
-                  ]}
-                >
+          {filteredPromotions.map((promo) => (
+            <ClayCard key={promo.id} style={styles.promoCard}>
+              <View style={styles.promoHeader}>
+                <View style={styles.promoLeft}>
+                  <View
+                    style={[
+                      styles.promoIcon,
+                      {
+                        backgroundColor: promo.isActive
+                          ? `${colors.success}20`
+                          : colors.surfaceContainer,
+                        borderRadius: radius.md,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="pricetag"
+                      size={24}
+                      color={promo.isActive ? colors.success : colors.onSurfaceVariant}
+                    />
+                  </View>
+                  <View style={styles.promoInfo}>
+                    <Text
+                      style={[
+                        styles.promoTitle,
+                        { color: colors.onSurface, fontSize: typography.body.fontSize },
+                      ]}
+                    >
+                      {promo.title}
+                    </Text>
+                    <Text style={[styles.promoCode, { color: colors.onSurfaceVariant }]}>
+                      {t('admin.promotions.code', { code: promo.code })}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity onPress={() => handleToggleActive(promo)} style={styles.toggleButton}>
                   <Ionicons
-                    name="pricetag"
-                    size={24}
-                    color={promo.isActive ? colors.success : colors.textSecondary}
+                    name={promo.isActive ? 'toggle' : 'toggle-outline'}
+                    size={32}
+                    color={promo.isActive ? colors.success : colors.muted}
                   />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={[styles.promoDescription, { color: colors.onSurfaceVariant }]}>
+                {promo.description}
+              </Text>
+
+              <View style={styles.promoDetails}>
+                <View style={styles.promoDetailItem}>
+                  <Ionicons name="gift-outline" size={16} color={colors.primaryContainer} />
+                  <Text style={[styles.promoDetailText, { color: colors.onSurface }]}>
+                    {formatDiscount(promo)}
+                  </Text>
                 </View>
-                <View style={styles.promoInfo}>
-                  <Text style={styles.promoTitle}>{promo.title}</Text>
-                  <Text style={styles.promoCode}>Kode: {promo.code}</Text>
+                <View style={styles.promoDetailItem}>
+                  <Ionicons name="calendar-outline" size={16} color={colors.primaryContainer} />
+                  <Text style={[styles.promoDetailText, { color: colors.onSurface }]}>
+                    {t('admin.promotions.valid', {
+                      date: new Date(promo.validUntil).toLocaleDateString('id-ID'),
+                    })}
+                  </Text>
                 </View>
               </View>
-              <TouchableOpacity
-                onPress={() => handleToggleActive(promo)}
-                style={styles.toggleButton}
-              >
-                <Ionicons
-                  name={promo.isActive ? 'toggle' : 'toggle-outline'}
-                  size={32}
-                  color={promo.isActive ? colors.success : colors.gray300}
-                />
-              </TouchableOpacity>
-            </View>
 
-            <Text style={styles.promoDescription}>{promo.description}</Text>
+              <View style={[styles.promoActions, { borderTopColor: colors.outlineVariant }]}>
+                <TouchableOpacity
+                  style={[styles.actionButton, { backgroundColor: `${colors.primaryContainer}20` }]}
+                  onPress={() => handleEdit(promo)}
+                >
+                  <Ionicons name="create-outline" size={20} color={colors.primaryContainer} />
+                  <Text style={[styles.editButtonText, { color: colors.primaryContainer }]}>
+                    {t('admin.promotions.edit')}
+                  </Text>
+                </TouchableOpacity>
 
-            <View style={styles.promoDetails}>
-              <View style={styles.promoDetailItem}>
-                <Ionicons name="gift-outline" size={16} color={colors.primary} />
-                <Text style={styles.promoDetailText}>
-                  {promo.discountType === 'percentage'
-                    ? `${promo.discount}% OFF`
-                    : `Rp ${promo.discount.toLocaleString('id-ID')}`}
-                </Text>
+                <TouchableOpacity
+                  style={[styles.actionButton, { backgroundColor: `${colors.error}18` }]}
+                  onPress={() => handleDelete(promo)}
+                >
+                  <Ionicons name="trash-outline" size={20} color={colors.error} />
+                  <Text style={[styles.deleteButtonText, { color: colors.error }]}>
+                    {t('admin.promotions.delete')}
+                  </Text>
+                </TouchableOpacity>
               </View>
-              <View style={styles.promoDetailItem}>
-                <Ionicons name="calendar-outline" size={16} color={colors.primary} />
-                <Text style={styles.promoDetailText}>
-                  Valid: {new Date(promo.validUntil).toLocaleDateString('id-ID')}
-                </Text>
-              </View>
-            </View>
+            </ClayCard>
+          ))}
 
-            <View style={styles.promoActions}>
-              <TouchableOpacity
-                style={[styles.actionButton, styles.editButton]}
-                onPress={() => handleEdit(promo)}
-              >
-                <Ionicons name="create-outline" size={20} color={colors.primary} />
-                <Text style={styles.editButtonText}>Edit</Text>
-              </TouchableOpacity>
-              
-              {/* Direct delete button for testing */}
-              <TouchableOpacity
-                style={[styles.actionButton, { backgroundColor: colors.warning + '20' }]}
-                onPress={() => {
-                  console.log('⚡ DIRECT DELETE PRESSED for ID:', promo.id);
-                  setPromotions(prev => {
-                    const filtered = prev.filter(p => p.id !== promo.id);
-                    console.log('⚡ Filtered:', filtered.length, 'items remaining');
-                    return filtered;
-                  });
-                }}
-              >
-                <Ionicons name="flash-outline" size={20} color={colors.warning} />
-                <Text style={{ color: colors.warning, fontSize: 12, fontWeight: '600' }}>Test</Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={[styles.actionButton, styles.deleteButton]}
-                onPress={() => handleDelete(promo)}
-              >
-                <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                <Text style={styles.deleteButtonText}>Hapus</Text>
-              </TouchableOpacity>
+          {filteredPromotions.length === 0 && (
+            <View style={styles.emptyState}>
+              <Ionicons name="pricetag-outline" size={64} color={colors.muted} />
+              <Text style={[styles.emptyText, { color: colors.onSurfaceVariant }]}>
+                {searchQuery ? t('admin.promotions.notFound') : t('admin.promotions.empty')}
+              </Text>
             </View>
-          </Card>
-        ))}
-
-        {filteredPromotions.length === 0 && (
-          <View style={styles.emptyState}>
-            <Ionicons name="pricetag-outline" size={64} color={colors.gray300} />
-            <Text style={styles.emptyText}>
-              {searchQuery ? 'Promosi tidak ditemukan' : 'Belum ada promosi'}
-            </Text>
-          </View>
-        )}
-      </ScrollView>
+          )}
+        </ScrollView>
       )}
 
-      {/* Add/Edit Modal */}
       <Modal visible={showModal} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                {editMode ? 'Edit Promosi' : 'Tambah Promosi'}
+          <View
+            style={[
+              styles.modalContent,
+              { backgroundColor: colors.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+            ]}
+          >
+            <View style={[styles.modalHeader, { borderBottomColor: colors.outlineVariant }]}>
+              <Text
+                style={[
+                  styles.modalTitle,
+                  { color: colors.onSurface, fontSize: typography.title.fontSize },
+                ]}
+              >
+                {editMode ? t('admin.promotions.editTitle') : t('admin.promotions.addTitle')}
               </Text>
               <TouchableOpacity onPress={() => setShowModal(false)}>
-                <Ionicons name="close" size={28} color={colors.text} />
+                <Ionicons name="close" size={28} color={colors.onSurface} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
-              <Text style={styles.label}>Judul Promosi *</Text>
-              <TextInput
-                style={styles.input}
+            <ScrollView
+              style={styles.modalBody}
+              contentContainerStyle={{ padding: spacing.screenPadding }}
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+                {t('admin.promotions.titleLabel')} *
+              </Text>
+              <ClayInput
                 value={formTitle}
                 onChangeText={setFormTitle}
-                placeholder="Contoh: Diskon 50% First Timer"
-                placeholderTextColor={colors.textSecondary}
+                placeholder={t('admin.promotions.titlePlaceholder')}
               />
 
-              <Text style={styles.label}>Deskripsi *</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={formDescription}
-                onChangeText={setFormDescription}
-                placeholder="Jelaskan detail promosi..."
-                placeholderTextColor={colors.textSecondary}
-                multiline
-                numberOfLines={3}
-              />
+              <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+                {t('admin.promotions.descLabel')} *
+              </Text>
+              <View
+                style={[
+                  styles.textAreaWrapper,
+                  {
+                    backgroundColor: colors.input,
+                    borderColor: colors.inputBorder,
+                    borderRadius: radius.lg,
+                  },
+                ]}
+              >
+                <TextInput
+                  style={[styles.textArea, { color: colors.onSurface, fontSize: typography.body.fontSize }]}
+                  value={formDescription}
+                  onChangeText={setFormDescription}
+                  placeholder={t('admin.promotions.descPlaceholder')}
+                  placeholderTextColor={colors.muted}
+                  multiline
+                  numberOfLines={3}
+                />
+              </View>
 
-              <Text style={styles.label}>Tipe Diskon *</Text>
+              <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+                {t('admin.promotions.discountType')} *
+              </Text>
               <View style={styles.radioGroup}>
                 <TouchableOpacity
                   style={styles.radioOption}
                   onPress={() => setFormDiscountType('percentage')}
                 >
                   <Ionicons
-                    name={
-                      formDiscountType === 'percentage'
-                        ? 'radio-button-on'
-                        : 'radio-button-off'
-                    }
+                    name={formDiscountType === 'percentage' ? 'radio-button-on' : 'radio-button-off'}
                     size={24}
-                    color={colors.primary}
+                    color={colors.primaryContainer}
                   />
-                  <Text style={styles.radioLabel}>Persentase (%)</Text>
+                  <Text style={[styles.radioLabel, { color: colors.onSurface }]}>
+                    {t('admin.promotions.percentage')}
+                  </Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.radioOption}
-                  onPress={() => setFormDiscountType('fixed')}
-                >
+                <TouchableOpacity style={styles.radioOption} onPress={() => setFormDiscountType('fixed')}>
                   <Ionicons
                     name={formDiscountType === 'fixed' ? 'radio-button-on' : 'radio-button-off'}
                     size={24}
-                    color={colors.primary}
+                    color={colors.primaryContainer}
                   />
-                  <Text style={styles.radioLabel}>Nominal (Rp)</Text>
+                  <Text style={[styles.radioLabel, { color: colors.onSurface }]}>
+                    {t('admin.promotions.fixed')}
+                  </Text>
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.label}>
-                Nilai Diskon * ({formDiscountType === 'percentage' ? '%' : 'Rp'})
+              <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+                {t('admin.promotions.discountValue')} * ({formDiscountType === 'percentage' ? '%' : t('common.currency')})
               </Text>
-              <TextInput
-                style={styles.input}
+              <ClayInput
                 value={formDiscount}
                 onChangeText={setFormDiscount}
                 placeholder={formDiscountType === 'percentage' ? '50' : '10000'}
-                placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
               />
 
-              <Text style={styles.label}>Kode Promosi *</Text>
-              <TextInput
-                style={styles.input}
+              <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+                {t('admin.promotions.codeLabel')} *
+              </Text>
+              <ClayInput
                 value={formCode}
                 onChangeText={(text) => setFormCode(text.toUpperCase())}
                 placeholder="PROMO2025"
-                placeholderTextColor={colors.textSecondary}
                 autoCapitalize="characters"
               />
 
-              <Text style={styles.label}>Berlaku Hingga * (YYYY-MM-DD)</Text>
-              <TextInput
-                style={styles.input}
+              <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+                {t('admin.promotions.validUntil')} *
+              </Text>
+              <ClayInput
                 value={formValidUntil}
                 onChangeText={setFormValidUntil}
                 placeholder="2025-12-31"
-                placeholderTextColor={colors.textSecondary}
               />
             </ScrollView>
 
-            <View style={styles.modalFooter}>
-              <Button
-                title="Batal"
+            <View style={[styles.modalFooter, { borderTopColor: colors.outlineVariant, padding: spacing.screenPadding }]}>
+              <ClayButton
+                label={t('common.cancel')}
                 onPress={() => setShowModal(false)}
                 variant="outline"
                 style={styles.modalButton}
               />
-              <Button
-                title={editMode ? 'Update' : 'Simpan'}
+              <ClayButton
+                label={editMode ? t('admin.promotions.update') : t('admin.promotions.save')}
                 onPress={handleSave}
                 variant="primary"
                 style={styles.modalButton}
@@ -548,92 +511,42 @@ export const ManagePromotionsScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: spacing.lg,
-    backgroundColor: colors.primary,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: fontSize.xl,
-    fontWeight: '700',
-    color: colors.white,
-    flex: 1,
-    textAlign: 'center',
   },
   addButton: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 20,
   },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.white,
-    margin: spacing.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.gray200,
-  },
-  searchInput: {
-    flex: 1,
-    marginLeft: spacing.sm,
-    fontSize: fontSize.md,
-    color: colors.text,
-  },
+  searchWrapper: {},
   scrollView: {
     flex: 1,
-    paddingHorizontal: spacing.lg,
   },
   statsCard: {
     flexDirection: 'row',
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
+    padding: 20,
+    marginBottom: 16,
     justifyContent: 'space-around',
   },
   statItem: {
     alignItems: 'center',
   },
   statValue: {
-    fontSize: fontSize.xxl,
     fontWeight: '700',
-    color: colors.text,
   },
   statLabel: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
-    marginTop: spacing.xs,
-  },
-  successText: {
-    color: colors.success,
-  },
-  dangerText: {
-    color: colors.danger,
+    fontSize: 13,
+    marginTop: 4,
   },
   promoCard: {
-    marginBottom: spacing.md,
+    padding: 16,
+    marginBottom: 12,
   },
   promoHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.md,
+    marginBottom: 12,
   },
   promoLeft: {
     flexDirection: 'row',
@@ -643,88 +556,83 @@ const styles = StyleSheet.create({
   promoIcon: {
     width: 48,
     height: 48,
-    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: spacing.md,
+    marginRight: 12,
   },
   promoInfo: {
     flex: 1,
   },
   promoTitle: {
-    fontSize: fontSize.md,
     fontWeight: '600',
-    color: colors.text,
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   promoCode: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
+    fontSize: 13,
   },
   toggleButton: {
-    padding: spacing.xs,
+    padding: 4,
   },
   promoDescription: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
-    marginBottom: spacing.md,
+    fontSize: 14,
+    marginBottom: 12,
     lineHeight: 20,
   },
   promoDetails: {
     flexDirection: 'row',
-    marginBottom: spacing.md,
+    marginBottom: 12,
+    flexWrap: 'wrap',
+    gap: 12,
   },
   promoDetailItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginRight: spacing.lg,
   },
   promoDetailText: {
-    fontSize: fontSize.sm,
-    color: colors.text,
-    marginLeft: spacing.xs,
+    fontSize: 13,
+    marginLeft: 4,
   },
   promoActions: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    borderTopColor: colors.gray200,
-    paddingTop: spacing.md,
+    paddingTop: 12,
+    gap: 8,
   },
   actionButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing.sm,
+    paddingVertical: 10,
     borderRadius: 8,
-    marginHorizontal: spacing.xs,
-  },
-  editButton: {
-    backgroundColor: colors.primaryLight,
   },
   editButtonText: {
-    marginLeft: spacing.xs,
-    fontSize: fontSize.sm,
+    marginLeft: 4,
+    fontSize: 13,
     fontWeight: '600',
-    color: colors.primary,
-  },
-  deleteButton: {
-    backgroundColor: colors.dangerLight,
   },
   deleteButtonText: {
-    marginLeft: spacing.xs,
-    fontSize: fontSize.sm,
+    marginLeft: 4,
+    fontSize: 13,
     fontWeight: '600',
-    color: colors.danger,
   },
   emptyState: {
     alignItems: 'center',
-    paddingVertical: spacing.xxl,
+    paddingVertical: 48,
   },
   emptyText: {
-    fontSize: fontSize.md,
-    color: colors.textSecondary,
-    marginTop: spacing.md,
+    fontSize: 16,
+    marginTop: 12,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 16,
   },
   modalOverlay: {
     flex: 1,
@@ -732,54 +640,31 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: colors.white,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
     maxHeight: '90%',
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: spacing.lg,
+    padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: colors.gray200,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing.xl,
-  },
-  loadingText: {
-    marginTop: spacing.md,
-    fontSize: fontSize.md,
-    color: colors.textSecondary,
   },
   modalTitle: {
-    fontSize: fontSize.xl,
     fontWeight: '700',
-    color: colors.text,
   },
   modalBody: {
-    padding: spacing.lg,
     maxHeight: 500,
   },
   label: {
-    fontSize: fontSize.sm,
     fontWeight: '600',
-    color: colors.text,
-    marginBottom: spacing.sm,
-    marginTop: spacing.md,
+    marginBottom: 8,
+    marginTop: 4,
   },
-  input: {
-    backgroundColor: colors.gray100,
-    borderRadius: 12,
-    padding: spacing.md,
-    fontSize: fontSize.md,
-    color: colors.text,
+  textAreaWrapper: {
     borderWidth: 1,
-    borderColor: colors.gray200,
+    marginBottom: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   textArea: {
     height: 80,
@@ -787,26 +672,23 @@ const styles = StyleSheet.create({
   },
   radioGroup: {
     flexDirection: 'row',
-    marginBottom: spacing.md,
+    marginBottom: 16,
   },
   radioOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginRight: spacing.xl,
+    marginRight: 24,
   },
   radioLabel: {
-    fontSize: fontSize.md,
-    color: colors.text,
-    marginLeft: spacing.sm,
+    fontSize: 15,
+    marginLeft: 8,
   },
   modalFooter: {
     flexDirection: 'row',
-    padding: spacing.lg,
     borderTopWidth: 1,
-    borderTopColor: colors.gray200,
+    gap: 8,
   },
   modalButton: {
     flex: 1,
-    marginHorizontal: spacing.xs,
   },
 });

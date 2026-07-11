@@ -4,7 +4,7 @@
 
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { User, Vehicle, PaymentMethod } from '../../data/types';
-import { loginWithEmail, loginWithGoogle } from './authSlice';
+import { loginWithEmail, registerWithEmail } from './authSlice_api';
 
 interface ParkeeUserState {
   currentUser: User | null;
@@ -100,12 +100,10 @@ const userSlice = createSlice({
       .addCase(loginWithEmail.fulfilled, (state, action) => {
         state.currentUser = action.payload.user;
         state.balance = action.payload.user.balance || action.payload.user.e_wallet_balance || 0;
-        console.log('✅ [userSlice] User synced from login:', action.payload.user.name, 'Balance:', state.balance);
       })
-      .addCase(loginWithGoogle.fulfilled, (state, action) => {
+      .addCase(registerWithEmail.fulfilled, (state, action) => {
         state.currentUser = action.payload.user;
         state.balance = action.payload.user.balance || action.payload.user.e_wallet_balance || 0;
-        console.log('✅ [userSlice] User synced from Google login:', action.payload.user.name, 'Balance:', state.balance);
       });
   },
 });

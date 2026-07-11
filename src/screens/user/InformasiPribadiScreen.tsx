@@ -8,148 +8,166 @@ import {
   View,
   Text,
   StyleSheet,
-  TextInput,
-  TouchableOpacity,
   ScrollView,
   Alert,
-  Vibration,
+  TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { useAppSelector } from '../../redux/hooks';
-
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const GRAY_LIGHT = '#F5F5F5';
-const TEXT_DARK = '#171717';
-const TEXT_GRAY = '#757575';
-const SUCCESS = '#2ecc71';
+import { useTheme } from '../../theme/ThemeContext';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { ClayInput } from '../../components/ui/ClayInput';
+import { ClayButton } from '../../components/ui/ClayButton';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { useHaptics } from '../../hooks/useHaptics';
 
 export const InformasiPribadiScreen = ({ navigation }: any) => {
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
+  const { colors, spacing, typography, shadows, radius } = tokens;
   const { user } = useAppSelector((state) => state.auth);
-  
+
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '081234567890');
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSaveChanges = () => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     setIsSaving(true);
-    
-    // Mock save to Redux
+
     setTimeout(() => {
       setIsSaving(false);
-      Alert.alert('Berhasil!', 'Perubahan telah disimpan');
+      Alert.alert(t('common.success'), t('profile.saveSuccess'));
     }, 1000);
   };
 
   const handleChangePassword = () => {
-    Vibration.vibrate(50);
-    Alert.alert('Ganti Password', 'Fitur ganti password akan segera tersedia');
+    void triggerImpact();
+    Alert.alert(t('profile.changePassword'), t('profile.changePasswordSoon'));
+  };
+
+  const handleChangePhoto = () => {
+    void triggerImpact();
+    Alert.alert(t('profile.changePhoto'), t('profile.changePhotoSoon'));
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={TEXT_DARK} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Informasi Pribadi</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]} edges={['top']}>
+      <ScreenHeader
+        title={t('profile.personalInfo')}
+        onBack={() => navigation.goBack()}
+      />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Profile Avatar */}
-        <View style={styles.avatarSection}>
-          <View style={styles.avatarContainer}>
-            <Ionicons name="person" size={60} color={PRIMARY} />
-          </View>
-          <TouchableOpacity style={styles.changePhotoBtn}>
-            <Ionicons name="camera" size={16} color={PRIMARY} />
-            <Text style={styles.changePhotoText}>Ganti Foto</Text>
-          </TouchableOpacity>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <View style={[styles.avatarSection, { backgroundColor: colors.surfaceContainerLow }]}>
+          <ClayCard style={styles.avatarCard} elevated>
+            <View style={[styles.avatarContainer, { backgroundColor: colors.surfaceContainer }]}>
+              <Ionicons name="person" size={60} color={colors.primaryContainer} />
+            </View>
+          </ClayCard>
+          {/*
+            Avatar upload is not implemented yet (no Supabase Storage
+            bucket/wiring exists). Hidden in production builds so the app
+            doesn't present a dead-end button during demos; keep it visible
+            in dev so it stays on our radar until it's built.
+          */}
+          {__DEV__ && (
+            <TouchableOpacity
+              style={[
+                styles.changePhotoBtn,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.primaryContainer,
+                  borderRadius: radius.full,
+                },
+              ]}
+              onPress={handleChangePhoto}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="camera" size={16} color={colors.primaryContainer} />
+              <Text style={[styles.changePhotoText, { color: colors.primaryContainer }]}>
+                {t('profile.changePhoto')}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
-        {/* Form Section */}
-        <View style={styles.formSection}>
-          {/* Nama Lengkap */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Nama Lengkap</Text>
-            <View style={styles.inputContainer}>
-              <Ionicons name="person-outline" size={20} color={TEXT_GRAY} style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                value={name}
-                onChangeText={setName}
-                placeholder="Masukkan nama lengkap"
-                placeholderTextColor={TEXT_GRAY}
-              />
-            </View>
-          </View>
+        <View style={[styles.formSection, { padding: spacing.screenPadding }]}>
+          <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+            {t('profile.fullName')}
+          </Text>
+          <ClayInput
+            icon="person-outline"
+            value={name}
+            onChangeText={setName}
+            placeholder={t('profile.fullNamePlaceholder')}
+          />
 
-          {/* Email (Read-only) */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email</Text>
-            <View style={[styles.inputContainer, styles.inputDisabled]}>
-              <Ionicons name="mail-outline" size={20} color={TEXT_GRAY} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, styles.disabledText]}
-                value={user?.email || 'user@example.com'}
-                editable={false}
-                placeholder="Email"
-                placeholderTextColor={TEXT_GRAY}
-              />
-              <Ionicons name="lock-closed" size={16} color={TEXT_GRAY} />
-            </View>
-            <Text style={styles.helperText}>Email tidak dapat diubah</Text>
-          </View>
+          <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+            {t('profile.email')}
+          </Text>
+          <ClayInput
+            icon="mail-outline"
+            value={user?.email || 'user@example.com'}
+            editable={false}
+            rightIcon="lock-closed"
+            style={{ color: colors.onSurfaceVariant }}
+          />
+          <Text style={[styles.helperText, { color: colors.muted, fontSize: typography.label.fontSize }]}>
+            {t('profile.emailNotEditable')}
+          </Text>
 
-          {/* Nomor Telepon */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Nomor Telepon</Text>
-            <View style={styles.inputContainer}>
-              <Ionicons name="call-outline" size={20} color={TEXT_GRAY} style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                value={phone}
-                onChangeText={setPhone}
-                placeholder="Masukkan nomor telepon"
-                placeholderTextColor={TEXT_GRAY}
-                keyboardType="phone-pad"
-              />
-            </View>
-          </View>
+          <Text style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}>
+            {t('profile.phone')}
+          </Text>
+          <ClayInput
+            icon="call-outline"
+            value={phone}
+            onChangeText={setPhone}
+            placeholder={t('profile.phonePlaceholder')}
+            keyboardType="phone-pad"
+          />
 
-          {/* Ganti Password Button */}
-          <TouchableOpacity 
-            style={styles.changePasswordBtn}
-            onPress={handleChangePassword}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="key-outline" size={20} color={PRIMARY} />
-            <Text style={styles.changePasswordText}>GANTI PASSWORD</Text>
-            <Ionicons name="chevron-forward" size={20} color={PRIMARY} />
-          </TouchableOpacity>
+          {/*
+            Change-password flow is not implemented yet (no Supabase
+            auth.updateUser() wiring exists). Hidden in production builds so
+            the app doesn't present a dead-end button during demos; keep it
+            visible in dev so it stays on our radar until it's built.
+          */}
+          {__DEV__ && (
+            <TouchableOpacity
+              style={[
+                styles.changePasswordBtn,
+                shadows.tile,
+                {
+                  backgroundColor: colors.surfaceContainerLow,
+                  borderRadius: radius.lg,
+                  borderColor: colors.outlineVariant,
+                },
+              ]}
+              onPress={handleChangePassword}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="key-outline" size={20} color={colors.primaryContainer} />
+              <Text style={[styles.changePasswordText, { color: colors.primaryContainer }]}>
+                {t('profile.changePassword')}
+              </Text>
+              <Ionicons name="chevron-forward" size={20} color={colors.primaryContainer} />
+            </TouchableOpacity>
+          )}
         </View>
 
-        {/* Save Button */}
-        <View style={styles.buttonSection}>
-          <TouchableOpacity
-            style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
+        <View style={[styles.buttonSection, { paddingHorizontal: spacing.screenPadding }]}>
+          <ClayButton
+            label={isSaving ? t('profile.saving') : t('profile.saveChanges')}
             onPress={handleSaveChanges}
+            variant="primary"
+            loading={isSaving}
             disabled={isSaving}
-            activeOpacity={0.8}
-          >
-            {isSaving ? (
-              <Text style={styles.saveButtonText}>Menyimpan...</Text>
-            ) : (
-              <>
-                <Ionicons name="checkmark-circle" size={20} color={WHITE} />
-                <Text style={styles.saveButtonText}>SIMPAN PERUBAHAN</Text>
-              </>
-            )}
-          </TouchableOpacity>
+          />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -157,145 +175,36 @@ export const InformasiPribadiScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: WHITE,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: WHITE,
-    borderBottomWidth: 1,
-    borderBottomColor: GRAY_LIGHT,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: TEXT_DARK,
-  },
-  avatarSection: {
-    alignItems: 'center',
-    paddingVertical: 32,
-    backgroundColor: GRAY_LIGHT,
-  },
+  container: { flex: 1 },
+  scrollContent: { paddingBottom: 32 },
+  avatarSection: { alignItems: 'center', paddingVertical: 32 },
+  avatarCard: { padding: 0, marginBottom: 16, borderWidth: 0 },
   avatarContainer: {
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: WHITE,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
   changePhotoBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: WHITE,
-    borderRadius: 20,
     borderWidth: 1,
-    borderColor: PRIMARY,
   },
-  changePhotoText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: PRIMARY,
-    marginLeft: 6,
-  },
-  formSection: {
-    padding: 20,
-  },
-  inputGroup: {
-    marginBottom: 24,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: TEXT_DARK,
-    marginBottom: 8,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: GRAY_LIGHT,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    height: 56,
-    borderWidth: 1,
-    borderColor: GRAY_LIGHT,
-  },
-  inputDisabled: {
-    backgroundColor: '#F0F0F0',
-  },
-  inputIcon: {
-    marginRight: 12,
-  },
-  input: {
-    flex: 1,
-    fontSize: 16,
-    color: TEXT_DARK,
-  },
-  disabledText: {
-    color: TEXT_GRAY,
-  },
-  helperText: {
-    fontSize: 12,
-    color: TEXT_GRAY,
-    marginTop: 6,
-    marginLeft: 4,
-  },
+  changePhotoText: { fontSize: 14, fontWeight: '600', marginLeft: 6 },
+  formSection: { paddingTop: 8 },
+  label: { fontWeight: '600', marginBottom: 8 },
+  helperText: { marginTop: -8, marginBottom: 16, marginLeft: 4 },
   changePasswordBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: GRAY_LIGHT,
     padding: 16,
-    borderRadius: 12,
+    borderWidth: 1,
     marginTop: 8,
   },
-  changePasswordText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: PRIMARY,
-    marginLeft: 12,
-  },
-  buttonSection: {
-    padding: 20,
-    paddingTop: 0,
-  },
-  saveButton: {
-    flexDirection: 'row',
-    backgroundColor: PRIMARY,
-    height: 56,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: PRIMARY,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  saveButtonDisabled: {
-    opacity: 0.6,
-  },
-  saveButtonText: {
-    color: WHITE,
-    fontSize: 16,
-    fontWeight: '700',
-    marginLeft: 8,
-  },
+  changePasswordText: { flex: 1, fontSize: 14, fontWeight: '700', marginLeft: 12 },
+  buttonSection: { paddingBottom: 24 },
 });

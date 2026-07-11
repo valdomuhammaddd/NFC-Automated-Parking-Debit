@@ -1,0 +1,23 @@
+{
+  "name": "markir-mcp-server",
+  "version": "1.0.0",
+  "description": "MARKIR MCP server — Supabase database inspection for Cursor AI",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "markir-mcp-server": "./index.js"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@supabase/supabase-js": "^2.110.0",
+    "dotenv": "^17.4.2",
+    "zod": "^4.4.3"
+  }
+}

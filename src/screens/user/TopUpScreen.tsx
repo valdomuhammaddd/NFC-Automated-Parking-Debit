@@ -1,5 +1,5 @@
 /**
- * Parkee-style Top Up/Wallet Screen
+ * MARKIR — Top Up / Wallet Screen (Neo-Skeuomorphic)
  */
 
 import React, { useState } from 'react';
@@ -10,14 +10,18 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
+  Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useAppSelector, useAppDispatch } from '../../redux/hooks';
-import { addBalance } from '../../redux/slices/userSlice';
-import { updateUserBalance } from '../../redux/slices/authSlice_api';
-import * as MarkirAPI from '../../data/api/markir-api';
-import { colors, typography, spacing } from '../../theme';
-import { Card } from '../../components/Card';
+import { useTranslation } from 'react-i18next';
+import { useAppSelector } from '../../redux/hooks';
+import { useTopUpMutation } from '../../hooks/mutations/useTopUpMutation';
+import { useProfileQuery } from '../../hooks/queries/useProfileQuery';
+import { useHaptics } from '../../hooks/useHaptics';
+import { useAppConfig } from '../../hooks/queries/useAppConfigQuery';
+import { useTheme } from '../../theme/ThemeContext';
+import { ClayCard } from '../../components/ui/ClayCard';
+import { ClayButton } from '../../components/ui/ClayButton';
 import { Badge } from '../../components/Badge';
 
 const QUICK_AMOUNTS = [10000, 25000, 50000, 100000, 250000, 500000];
@@ -32,138 +36,204 @@ const PAYMENT_METHODS = [
 ];
 
 export const TopUpScreen = ({ navigation }: any) => {
-  const dispatch = useAppDispatch();
+  const { t } = useTranslation();
+  const { tokens } = useTheme();
   const { currentUser, balance } = useAppSelector((state) => state.user);
   const { user } = useAppSelector((state) => state.auth);
+  const { data: profile } = useProfileQuery(user?.id);
+  const topUpMutation = useTopUpMutation();
+  const { triggerSuccess } = useHaptics();
+  const { config } = useAppConfig();
+  const minTopUpAmount = config.min_topup_amount;
 
   const [amount, setAmount] = useState('');
   const [selectedMethod, setSelectedMethod] = useState('gopay');
-  const [isProcessing, setIsProcessing] = useState(false);
+
+  const currentBalance =
+    profile?.saldo_ewallet ??
+    (balance ||
+      currentUser?.balance ||
+      currentUser?.e_wallet_balance ||
+      user?.e_wallet_balance ||
+      0);
+
+  const isProcessing = topUpMutation.isPending;
 
   const handleQuickAmount = (value: number) => {
     setAmount(value.toString());
   };
 
-  const handleTopUp = async () => {
-    const topUpAmount = parseInt(amount);
-    if (!topUpAmount || topUpAmount < 10000) {
-      alert('Minimum top up is Rp 10.000');
+  const handleTopUpPress = () => {
+    const topUpAmount = parseInt(amount, 10);
+    if (!topUpAmount || topUpAmount < minTopUpAmount) {
+      Alert.alert(t('common.error'), t('topUp.minAmount', { amount: minTopUpAmount.toLocaleString('id-ID') }));
       return;
     }
 
     if (topUpAmount > 10000000) {
-      alert('Maximum top up is Rp 10.000.000');
+      Alert.alert(t('common.error'), t('topUp.maxAmount'));
       return;
     }
 
-    setIsProcessing(true);
+    if (!user?.id) {
+      Alert.alert(t('common.error'), t('topUp.invalidSession'));
+      return;
+    }
 
-    // MOCKUP - Simulasi proses pembayaran
-    setTimeout(() => {
-      const previousBalance = balance || currentUser?.balance || 0;
-      const newBalance = previousBalance + topUpAmount;
-      
-      // Update Redux balance langsung (mockup tanpa backend)
-      dispatch(updateUserBalance(newBalance));
-      dispatch(addBalance(topUpAmount));
-      
-      setIsProcessing(false);
+    const methodName =
+      PAYMENT_METHODS.find((m) => m.id === selectedMethod)?.name || selectedMethod;
+
+    // Financial friction: require an explicit confirmation tap before any
+    // money moves. This is the last checkpoint before the real Supabase
+    // RPC runs, so an accidental tap on the amount/method above can never
+    // silently top up the wallet.
+    Alert.alert(
+      t('topUp.confirmTitle'),
+      t('topUp.confirmBody', {
+        currency: t('common.currency'),
+        amount: topUpAmount.toLocaleString('id-ID'),
+        method: methodName,
+      }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('topUp.confirm'), onPress: () => void submitTopUp(topUpAmount) },
+      ]
+    );
+  };
+
+  const submitTopUp = async (topUpAmount: number) => {
+    if (!user?.id) {
+      Alert.alert(t('common.error'), t('topUp.invalidSession'));
+      return;
+    }
+
+    try {
+      const previousBalance = currentBalance;
+      const result = await topUpMutation.mutateAsync({
+        userId: user.id,
+        amount: topUpAmount,
+        currentBalance: previousBalance,
+      });
+
       setAmount('');
-      
-      alert(
-        `✅ Top Up Success! (MOCKUP)\n\nAmount Added: Rp ${topUpAmount.toLocaleString('id-ID')}\n\nPrevious Balance: Rp ${previousBalance.toLocaleString('id-ID')}\nNew Balance: Rp ${newBalance.toLocaleString('id-ID')}\n\nPayment Method: ${PAYMENT_METHODS.find(m => m.id === selectedMethod)?.name || selectedMethod}`
+
+      const methodName =
+        PAYMENT_METHODS.find((m) => m.id === selectedMethod)?.name || selectedMethod;
+
+      void triggerSuccess();
+
+      Alert.alert(
+        t('topUp.successTitle'),
+        t('topUp.successBody', {
+          amount: topUpAmount.toLocaleString('id-ID'),
+          previous: result.previousBalance.toLocaleString('id-ID'),
+          new: result.newBalance.toLocaleString('id-ID'),
+          method: methodName,
+        })
       );
-      
+
       navigation.goBack();
-    }, 1500); // Simulasi delay 1.5 detik
+    } catch {
+      // Rollback toast handled by mutation onError
+    }
   };
 
   const formatCurrency = (value: string) => {
     const numericValue = value.replace(/[^0-9]/g, '');
     if (!numericValue) return '';
-    return parseInt(numericValue).toLocaleString('id-ID');
+    return parseInt(numericValue, 10).toLocaleString('id-ID');
   };
 
+  const gradientColors = [tokens.colors.marineBlue, tokens.colors.primaryContainer] as const;
+
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Header */}
-      <LinearGradient colors={colors.gradientPrimary} style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={styles.backIcon}>‹</Text>
+    <ScrollView
+      style={[styles.container, { backgroundColor: tokens.colors.background }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <LinearGradient colors={[...gradientColors]} style={styles.header}>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+          <Text style={[styles.backIcon, { color: tokens.colors.white }]}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Top Up</Text>
+        <Text style={[styles.headerTitle, { color: tokens.colors.white }]}>{t('topUp.title')}</Text>
         <View style={styles.headerRight} />
       </LinearGradient>
 
       <View style={styles.contentContainer}>
-        {/* Current Balance Card */}
-        <Card variant="elevated" style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>Current Balance</Text>
-          <Text style={styles.balanceValue}>
-            Rp {(balance || currentUser?.balance || currentUser?.e_wallet_balance || 0).toLocaleString('id-ID')}
+        <ClayCard style={styles.balanceCard}>
+          <Text style={[styles.balanceLabel, { color: tokens.colors.onSurfaceVariant }]}>
+            {t('topUp.currentBalance')}
           </Text>
-          <Badge label="Active" variant="success" size="small" style={styles.activeBadge} />
-        </Card>
+          <Text style={[styles.balanceValue, { color: tokens.colors.primaryContainer }]}>
+            {t('common.currency')} {currentBalance.toLocaleString('id-ID')}
+          </Text>
+          <Badge label={t('topUp.active')} variant="success" size="small" style={styles.activeBadge} />
+        </ClayCard>
 
-        {/* Amount Input */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Enter Amount</Text>
-          <Card variant="outlined" style={styles.amountCard}>
-            <Text style={styles.currencyPrefix}>Rp</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.colors.onSurface }]}>
+            {t('topUp.enterAmount')}
+          </Text>
+          <ClayCard style={styles.amountCard}>
+            <Text style={[styles.currencyPrefix, { color: tokens.colors.onSurface }]}>
+              {t('common.currency')}
+            </Text>
             <TextInput
-              style={styles.amountInput}
+              style={[styles.amountInput, { color: tokens.colors.onSurface }]}
               placeholder="0"
-              placeholderTextColor={colors.gray[400]}
+              placeholderTextColor={tokens.colors.muted}
               keyboardType="number-pad"
               value={formatCurrency(amount)}
               onChangeText={(text) => setAmount(text.replace(/[^0-9]/g, ''))}
             />
-          </Card>
-          <Text style={styles.amountHint}>Minimum Rp 10.000 - Maximum Rp 10.000.000</Text>
+          </ClayCard>
+          <Text style={[styles.amountHint, { color: tokens.colors.onSurfaceVariant }]}>
+            {t('topUp.amountHint')}
+          </Text>
         </View>
 
-        {/* Quick Amount Buttons */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick Amount</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.colors.onSurface }]}>
+            {t('topUp.quickAmounts')}
+          </Text>
           <View style={styles.quickAmountGrid}>
-            {QUICK_AMOUNTS.map((value) => (
-              <TouchableOpacity
-                key={value}
-                style={[
-                  styles.quickAmountButton,
-                  amount === value.toString() && styles.quickAmountButtonActive,
-                ]}
-                onPress={() => handleQuickAmount(value)}
-              >
-                <Text
+            {QUICK_AMOUNTS.map((value) => {
+              const isActive = amount === value.toString();
+              return (
+                <TouchableOpacity
+                  key={value}
                   style={[
-                    styles.quickAmountText,
-                    amount === value.toString() && styles.quickAmountTextActive,
+                    styles.quickAmountButton,
+                    {
+                      backgroundColor: isActive ? tokens.colors.accentOrange : tokens.colors.card,
+                      borderColor: isActive ? tokens.colors.accentOrangeDark : tokens.colors.outlineVariant,
+                    },
                   ]}
+                  onPress={() => handleQuickAmount(value)}
                 >
-                  {value >= 1000000
-                    ? `${value / 1000000}M`
-                    : `${value / 1000}K`}
-                </Text>
-              </TouchableOpacity>
-            ))}
+                  <Text
+                    style={[
+                      styles.quickAmountText,
+                      { color: isActive ? tokens.colors.white : tokens.colors.onSurface },
+                    ]}
+                  >
+                    {value >= 1000000 ? `${value / 1000000}M` : `${value / 1000}K`}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
-        {/* Payment Methods */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Payment Method</Text>
-          <Card variant="elevated" style={styles.paymentCard}>
+          <Text style={[styles.sectionTitle, { color: tokens.colors.onSurface }]}>
+            {t('topUp.paymentMethod')}
+          </Text>
+          <ClayCard style={styles.paymentCard}>
             {PAYMENT_METHODS.map((method, index) => (
               <View key={method.id}>
                 <TouchableOpacity
-                  style={[
-                    styles.paymentMethod,
-                    !method.available && styles.paymentMethodDisabled,
-                  ]}
+                  style={[styles.paymentMethod, !method.available && styles.paymentMethodDisabled]}
                   onPress={() => method.available && setSelectedMethod(method.id)}
                   disabled={!method.available}
                 >
@@ -171,372 +241,168 @@ export const TopUpScreen = ({ navigation }: any) => {
                     <View
                       style={[
                         styles.radioButton,
-                        selectedMethod === method.id && styles.radioButtonSelected,
+                        { borderColor: tokens.colors.outline },
+                        selectedMethod === method.id && {
+                          borderColor: tokens.colors.primaryContainer,
+                        },
                       ]}
                     >
                       {selectedMethod === method.id && (
-                        <View style={styles.radioButtonInner} />
+                        <View
+                          style={[
+                            styles.radioButtonInner,
+                            { backgroundColor: tokens.colors.primaryContainer },
+                          ]}
+                        />
                       )}
                     </View>
                     <Text style={styles.paymentIcon}>{method.icon}</Text>
-                    <Text style={styles.paymentName}>{method.name}</Text>
+                    <Text style={[styles.paymentName, { color: tokens.colors.onSurface }]}>
+                      {method.name}
+                    </Text>
                   </View>
                   {!method.available && (
-                    <Badge label="Soon" variant="default" size="small" />
+                    <Badge label={t('topUp.soon')} variant="default" size="small" />
                   )}
                 </TouchableOpacity>
                 {index < PAYMENT_METHODS.length - 1 && (
-                  <View style={styles.paymentDivider} />
+                  <View style={[styles.paymentDivider, { backgroundColor: tokens.colors.outlineVariant }]} />
                 )}
               </View>
             ))}
-          </Card>
+          </ClayCard>
         </View>
 
-        {/* Summary Card */}
-        {amount && parseInt(amount) >= 10000 && (
-          <Card variant="filled" style={styles.summaryCard}>
-            <Text style={styles.summaryTitle}>Summary</Text>
+        {amount && parseInt(amount, 10) >= minTopUpAmount && (
+          <ClayCard style={styles.summaryCard}>
+            <Text style={[styles.summaryTitle, { color: tokens.colors.onSurface }]}>
+              {t('topUp.summary')}
+            </Text>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Top Up Amount</Text>
-              <Text style={styles.summaryValue}>
-                Rp {parseInt(amount).toLocaleString('id-ID')}
+              <Text style={[styles.summaryLabel, { color: tokens.colors.onSurfaceVariant }]}>
+                {t('topUp.topUpAmount')}
+              </Text>
+              <Text style={[styles.summaryValue, { color: tokens.colors.onSurface }]}>
+                {t('common.currency')} {parseInt(amount, 10).toLocaleString('id-ID')}
               </Text>
             </View>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Admin Fee</Text>
-              <Text style={styles.summaryValue}>Rp 0</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryTotalLabel}>Total Payment</Text>
-              <Text style={styles.summaryTotalValue}>
-                Rp {parseInt(amount).toLocaleString('id-ID')}
+              <Text style={[styles.summaryLabel, { color: tokens.colors.onSurfaceVariant }]}>
+                {t('topUp.adminFee')}
+              </Text>
+              <Text style={[styles.summaryValue, { color: tokens.colors.onSurface }]}>
+                {t('common.currency')} 0
               </Text>
             </View>
-          </Card>
+            <View style={[styles.summaryDivider, { backgroundColor: tokens.colors.outlineVariant }]} />
+            <View style={styles.summaryRow}>
+              <Text style={[styles.summaryTotalLabel, { color: tokens.colors.primaryContainer }]}>
+                {t('topUp.totalPayment')}
+              </Text>
+              <Text style={[styles.summaryTotalValue, { color: tokens.colors.primaryContainer }]}>
+                {t('common.currency')} {parseInt(amount, 10).toLocaleString('id-ID')}
+              </Text>
+            </View>
+          </ClayCard>
         )}
 
-        {/* Top Up Button */}
-        <TouchableOpacity
-          onPress={handleTopUp}
+        <ClayButton
+          label={isProcessing ? t('topUp.processing') : t('topUp.confirm')}
+          onPress={handleTopUpPress}
+          loading={isProcessing}
           disabled={isProcessing}
+          variant="accent"
           style={styles.topUpButton}
-          activeOpacity={0.7}
-        >
-          <LinearGradient
-            colors={isProcessing ? ['#CCCCCC', '#999999'] : ['#0077B6', '#00A8E8']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.topUpButtonGradient}
-          >
-            <Text style={styles.topUpButtonText}>
-              {isProcessing ? '⏳ Processing...' : '💰 Top Up Now'}
-            </Text>
-          </LinearGradient>
-        </TouchableOpacity>
+        />
 
-        {/* Info Card */}
-        <Card variant="outlined" style={styles.infoCard}>
+        <ClayCard style={styles.infoCard}>
           <Text style={styles.infoIcon}>ℹ️</Text>
           <View style={styles.infoTextContainer}>
-            <Text style={styles.infoTitle}>Top Up Information</Text>
-            <Text style={styles.infoText}>
-              • Balance will be added instantly after payment{'\n'}
-              • No admin fee for all payment methods{'\n'}
-              • Secure payment guaranteed{'\n'}
-              • 24/7 customer support available
+            <Text style={[styles.infoTitle, { color: tokens.colors.onSurface }]}>
+              {t('topUp.infoTitle')}
+            </Text>
+            <Text style={[styles.infoText, { color: tokens.colors.onSurfaceVariant }]}>
+              {t('topUp.infoText')}
             </Text>
           </View>
-        </Card>
+        </ClayCard>
       </View>
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingTop: 60,
     paddingBottom: 28,
-    paddingHorizontal: spacing.xl,
-    backgroundColor: colors.primary,
+    paddingHorizontal: 24,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.13,
-    shadowRadius: 18,
-    elevation: 10,
   },
-  backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  backIcon: {
-    fontSize: 38,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.white,
-  },
-  headerTitle: {
-    fontSize: typography.fontSize.xl + 2,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.white,
-    letterSpacing: 1.1,
-    textShadowColor: colors.primaryDark,
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 4,
-  },
-  headerRight: {
-    width: 44,
-  },
-  contentContainer: {
-    padding: spacing.xl,
-  },
-  balanceCard: {
-    alignItems: 'center',
-    paddingVertical: spacing.xl + 4,
-    marginBottom: spacing.xl,
-    borderRadius: 22,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.10,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  balanceLabel: {
-    fontSize: typography.fontSize.sm + 1,
-    color: colors.textSecondary,
-    marginBottom: spacing.xs,
-  },
-  balanceValue: {
-    fontSize: typography.fontSize.xxxl + 2,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.primary,
-    marginBottom: spacing.sm,
-  },
-  activeBadge: {
-    marginTop: spacing.xs,
-  },
-  section: {
-    marginBottom: spacing.xl + 2,
-  },
-  sectionTitle: {
-    fontSize: typography.fontSize.md + 1,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.primary,
-    marginBottom: spacing.md,
-  },
-  amountCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md + 2,
-    borderRadius: 16,
-  },
-  currencyPrefix: {
-    fontSize: typography.fontSize.xxl + 2,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.text,
-    marginRight: spacing.sm,
-  },
-  amountInput: {
-    flex: 1,
-    fontSize: typography.fontSize.xxl + 2,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.text,
-    padding: 0,
-  },
-  amountHint: {
-    fontSize: typography.fontSize.xs,
-    color: colors.textSecondary,
-    marginTop: spacing.sm,
-    marginLeft: spacing.xs,
-  },
-  quickAmountGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-  },
+  backButton: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  backIcon: { fontSize: 38, fontWeight: '700' },
+  headerTitle: { fontSize: 22, fontWeight: '700', letterSpacing: 0.5 },
+  headerRight: { width: 44 },
+  contentContainer: { padding: 24 },
+  balanceCard: { alignItems: 'center', paddingVertical: 28, marginBottom: 24 },
+  balanceLabel: { fontSize: 14, marginBottom: 4 },
+  balanceValue: { fontSize: 34, fontWeight: '800', marginBottom: 8 },
+  activeBadge: { marginTop: 4 },
+  section: { marginBottom: 26 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', marginBottom: 16 },
+  amountCard: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 18 },
+  currencyPrefix: { fontSize: 28, fontWeight: '800', marginRight: 8 },
+  amountInput: { flex: 1, fontSize: 28, fontWeight: '800', padding: 0 },
+  amountHint: { fontSize: 12, marginTop: 8, marginLeft: 4 },
+  quickAmountGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   quickAmountButton: {
     width: '31%',
-    paddingVertical: spacing.md + 2,
+    paddingVertical: 18,
     borderRadius: 14,
-    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: colors.border,
     alignItems: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: 8,
   },
-  quickAmountButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  quickAmountText: {
-    fontSize: typography.fontSize.md + 1,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.text,
-  },
-  quickAmountTextActive: {
-    color: colors.white,
-  },
-  paymentCard: {
-    padding: 0,
-    borderRadius: 16,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
+  quickAmountText: { fontSize: 16, fontWeight: '600' },
+  paymentCard: { padding: 0 },
   paymentMethod: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
   },
-  paymentMethodDisabled: {
-    opacity: 0.5,
-  },
-  paymentMethodLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
+  paymentMethodDisabled: { opacity: 0.5 },
+  paymentMethodLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   radioButton: {
     width: 26,
     height: 26,
     borderRadius: 13,
     borderWidth: 2,
-    borderColor: colors.gray[400],
-    marginRight: spacing.md,
+    marginRight: 16,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  radioButtonSelected: {
-    borderColor: colors.primary,
-  },
-  radioButtonInner: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: colors.primary,
-  },
-  paymentIcon: {
-    fontSize: 26,
-    marginRight: spacing.sm,
-  },
-  paymentName: {
-    fontSize: typography.fontSize.md,
-    fontWeight: typography.fontWeight.medium,
-    color: colors.text,
-  },
-  paymentDivider: {
-    height: 1,
-    backgroundColor: colors.borderLight,
-    marginLeft: 64,
-  },
-  summaryCard: {
-    marginBottom: spacing.xl,
-    borderRadius: 16,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  summaryTitle: {
-    fontSize: typography.fontSize.md + 1,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.primary,
-    marginBottom: spacing.md,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  summaryLabel: {
-    fontSize: typography.fontSize.sm,
-    color: colors.textSecondary,
-  },
-  summaryValue: {
-    fontSize: typography.fontSize.sm,
-    fontWeight: typography.fontWeight.medium,
-    color: colors.text,
-  },
-  summaryDivider: {
-    height: 1,
-    backgroundColor: colors.borderLight,
-    marginVertical: spacing.sm,
-  },
-  summaryTotalLabel: {
-    fontSize: typography.fontSize.md + 1,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.primary,
-  },
-  summaryTotalValue: {
-    fontSize: typography.fontSize.md + 1,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.primary,
-  },
-  topUpButton: {
-    marginBottom: spacing.xl,
-    borderRadius: 16,
-    overflow: 'hidden',
-    shadowColor: '#0077B6',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  topUpButtonGradient: {
-    paddingVertical: spacing.lg + 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topUpButtonText: {
-    fontSize: typography.fontSize.md + 1,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.white,
-    letterSpacing: 0.5,
-  },
-  infoCard: {
-    flexDirection: 'row',
-    padding: spacing.md + 2,
-    borderRadius: 14,
-    backgroundColor: colors.white,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  infoIcon: {
-    fontSize: 26,
-    marginRight: spacing.sm,
-  },
-  infoTextContainer: {
-    flex: 1,
-  },
-  infoTitle: {
-    fontSize: typography.fontSize.sm + 1,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.primary,
-    marginBottom: spacing.xs,
-  },
-  infoText: {
-    fontSize: typography.fontSize.xs,
-    color: colors.textSecondary,
-    lineHeight: 18,
-  },
+  radioButtonInner: { width: 14, height: 14, borderRadius: 7 },
+  paymentIcon: { fontSize: 26, marginRight: 8 },
+  paymentName: { fontSize: 16, fontWeight: '500' },
+  paymentDivider: { height: 1, marginLeft: 64 },
+  summaryCard: { marginBottom: 24, padding: 16 },
+  summaryTitle: { fontSize: 17, fontWeight: '700', marginBottom: 16 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  summaryLabel: { fontSize: 14 },
+  summaryValue: { fontSize: 14, fontWeight: '500' },
+  summaryDivider: { height: 1, marginVertical: 8 },
+  summaryTotalLabel: { fontSize: 17, fontWeight: '800' },
+  summaryTotalValue: { fontSize: 17, fontWeight: '800' },
+  topUpButton: { marginBottom: 24 },
+  infoCard: { flexDirection: 'row', padding: 16 },
+  infoIcon: { fontSize: 26, marginRight: 8 },
+  infoTextContainer: { flex: 1 },
+  infoTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
+  infoText: { fontSize: 12, lineHeight: 18 },
 });

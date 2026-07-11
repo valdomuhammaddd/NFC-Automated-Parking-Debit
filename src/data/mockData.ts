@@ -2,6 +2,8 @@
  * MARKIR 2.0 - Mock Data (Parkee-style)
  */
 
+import { Assets } from '../constants/Assets';
+
 export const mockUsers = {
   admin: {
     id: '1',
@@ -175,7 +177,7 @@ export const mockPromotions = [
     maxDiscount: 10000,
     validUntil: new Date('2025-12-31'),
     code: 'FIRST50',
-  image: require('../../assets/icon-test.png'),
+  image: Assets.icon,
   },
   {
     id: '2',
@@ -187,7 +189,7 @@ export const mockPromotions = [
     maxDiscount: 20000,
     validUntil: new Date('2025-11-30'),
     code: 'TOPUP10',
-  image: require('../../assets/icon-test.png'),
+  image: Assets.icon,
   },
   {
     id: '3',
@@ -199,7 +201,7 @@ export const mockPromotions = [
     maxDiscount: 1000,
     validUntil: new Date('2025-11-30'),
     code: 'WEEKEND',
-  image: require('../../assets/icon-test.png'),
+  image: Assets.icon,
   },
 ];
 

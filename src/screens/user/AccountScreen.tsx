@@ -1,326 +1,175 @@
 ﻿/**
- * MARKIR - Account Screen
- * @author Valdo Muhammad
+ * MARKIR - Account / Profile Screen
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Alert, Vibration } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import { useAppSelector, useAppDispatch } from '../../redux/hooks';
-import { logout } from '../../redux/slices/authSlice';
-
-const PRIMARY = '#0077B6';
-const WHITE = '#FFFFFF';
-const GRAY_LIGHT = '#F5F5F5';
-const TEXT_DARK = '#171717';
-const TEXT_GRAY = '#757575';
-const SUCCESS = '#2ecc71';
+import { logoutUser } from '../../redux/slices/authSlice_api';
+import { useTheme } from '../../theme/ThemeContext';
+import { setAppLanguage } from '../../i18n';
+import { MascotConeFAB } from '../../components/neo3d/MascotConeFAB';
+import { useHaptics } from '../../hooks/useHaptics';
+import type { ThemePreference } from '../../theme/ThemeContext';
 
 export const AccountScreen = () => {
+  const { t, i18n } = useTranslation();
+  const { tokens, preference, setPreference, isDark } = useTheme();
   const navigation = useNavigation<any>();
   const dispatch = useAppDispatch();
   const { user } = useAppSelector((state) => state.auth);
+  const { triggerImpact } = useHaptics();
+  const { colors, shadows } = tokens;
 
   const handleLogout = () => {
-    Alert.alert(
-      'Logout',
-      'Apakah Anda yakin ingin keluar?',
-      [
-        { text: 'Batal', style: 'cancel' },
-        { 
-          text: 'Keluar', 
-          style: 'destructive',
-          onPress: () => dispatch(logout())
-        },
-      ]
-    );
+    Alert.alert(t('account.logoutTitle'), t('account.logoutConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('account.logoutAction'), style: 'destructive', onPress: () => dispatch(logoutUser()) },
+    ]);
+  };
+
+  const navigateParent = (screen: string) => {
+    void triggerImpact();
+    const parent = navigation.getParent();
+    if (parent) parent.navigate(screen);
   };
 
   const menuItems = [
-    { 
-      icon: 'person-outline', 
-      label: 'Informasi Pribadi', 
-      onPress: () => {
-        console.log('🔹 Account: Navigating to InformasiPribadi');
-        Vibration.vibrate(50);
-        const parent = navigation.getParent();
-        if (parent) {
-          parent.navigate('InformasiPribadi');
-        } else {
-          console.error('❌ Parent not found for InformasiPribadi');
-        }
-      }
-    },
-    { 
-      icon: 'card-outline', 
-      label: 'Status Membership', 
-      onPress: () => {
-        console.log('🔹 Account: Navigating to StatusMembership');
-        Vibration.vibrate(50);
-        const parent = navigation.getParent();
-        if (parent) {
-          parent.navigate('StatusMembership');
-        } else {
-          console.error('❌ Parent not found for StatusMembership');
-        }
-      }
-    },
-    { 
-      icon: 'car-outline', 
-      label: 'Kendaraan Saya', 
-      onPress: () => {
-        console.log('🔹 Account: Navigating to KendaraanSaya');
-        Vibration.vibrate(50);
-        const parent = navigation.getParent();
-        if (parent) {
-          parent.navigate('KendaraanSaya');
-        } else {
-          console.error('❌ Parent not found for KendaraanSaya');
-        }
-      }
-    },
-    { 
-      icon: 'wallet-outline', 
-      label: 'E-Wallet', 
-      onPress: () => {
-        console.log('🔹 Account: Navigating to Wallet (Tab level)');
-        Vibration.vibrate(50);
-        navigation.navigate('Wallet');
-      }
-    },
-    { 
-      icon: 'notifications-outline', 
-      label: 'Notifikasi', 
-      onPress: () => {
-        console.log('🔹 Account: Navigating to Notifikasi');
-        Vibration.vibrate(50);
-        const parent = navigation.getParent();
-        if (parent) {
-          parent.navigate('Notifikasi');
-        } else {
-          console.error('❌ Parent not found for Notifikasi');
-        }
-      }
-    },
-    { 
-      icon: 'help-circle-outline', 
-      label: 'Pusat Bantuan', 
-      onPress: () => {
-        console.log('🔹 Account: Navigating to PusatBantuan');
-        Vibration.vibrate(50);
-        const parent = navigation.getParent();
-        if (parent) {
-          parent.navigate('PusatBantuan');
-        } else {
-          console.error('❌ Parent not found for PusatBantuan');
-        }
-      }
-    },
-    { 
-      icon: 'information-circle-outline', 
-      label: 'Tentang Aplikasi', 
-      onPress: () => {
-        console.log('🔹 Account: Navigating to About');
-        Vibration.vibrate(50);
-        const parent = navigation.getParent();
-        if (parent) {
-          parent.navigate('About');
-        } else {
-          console.error('❌ Parent not found for About');
-        }
-      }
-    },
+    { icon: 'person-outline' as const, labelKey: 'account.personalInfo', onPress: () => navigateParent('InformasiPribadi') },
+    { icon: 'card-outline' as const, labelKey: 'account.membership', onPress: () => navigateParent('StatusMembership') },
+    { icon: 'car-outline' as const, labelKey: 'account.myVehicles', onPress: () => navigateParent('KendaraanSaya') },
+    { icon: 'notifications-outline' as const, labelKey: 'account.notifications', onPress: () => navigateParent('Notifikasi') },
+    { icon: 'help-circle-outline' as const, labelKey: 'account.helpCenter', onPress: () => navigateParent('PusatBantuan') },
+    { icon: 'information-circle-outline' as const, labelKey: 'account.about', onPress: () => navigateParent('About') },
   ];
 
+  const cycleTheme = () => {
+    const order: ThemePreference[] = ['light', 'dark', 'system'];
+    const next = order[(order.indexOf(preference) + 1) % order.length];
+    void setPreference(next);
+  };
+
+  const toggleLanguage = () => {
+    const next = i18n.language === 'id' ? 'en' : 'id';
+    void setAppLanguage(next);
+  };
+
+  const themeLabel =
+    preference === 'light'
+      ? t('account.themeLight')
+      : preference === 'dark'
+        ? t('account.themeDark')
+        : t('account.themeSystem');
+
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={WHITE} />
-      
-      <View style={styles.profileHeader}>
-        <View style={styles.avatarContainer}>
-          <Ionicons name="person" size={40} color={PRIMARY} />
-        </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]} edges={['top']}>
+      <View style={[styles.profileHeader, shadows.card, { backgroundColor: colors.card, borderColor: colors.outlineVariant }]}>
+        <MascotConeFAB size={72} />
         <View style={styles.profileInfo}>
-          <Text style={styles.userName}>{user?.name || 'User'}</Text>
-          <Text style={styles.userEmail}>{user?.email || 'user@example.com'}</Text>
-          <View style={styles.membershipBadge}>
-            <Ionicons 
-              name={user?.membership_status === 'ACTIVE' ? 'star' : 'star-outline'} 
-              size={16} 
-              color={user?.membership_status === 'ACTIVE' ? SUCCESS : TEXT_GRAY} 
-            />
-            <Text style={[
-              styles.membershipText,
-              user?.membership_status === 'ACTIVE' && styles.membershipActive
-            ]}>
-              {user?.membership_status === 'ACTIVE' ? 'Member Premium' : 'Member Free'}
-            </Text>
-          </View>
+          <Text style={[styles.userName, { color: colors.onSurface }]}>{user?.name || 'User'}</Text>
+          <Text style={[styles.userEmail, { color: colors.onSurfaceVariant }]}>{user?.email}</Text>
         </View>
-        <TouchableOpacity 
-          style={styles.editButton}
-          onPress={() => Alert.alert('Edit Profile', 'Fitur edit profil akan segera hadir!')}
-        >
-          <Ionicons name="create-outline" size={22} color={PRIMARY} />
-        </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.scrollView}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+        <View style={[styles.settingsRow, shadows.tile, { backgroundColor: colors.card }]}>
+          <TouchableOpacity style={styles.settingItem} onPress={cycleTheme}>
+            <Ionicons name={isDark ? 'moon' : 'sunny'} size={22} color={colors.primaryContainer} />
+            <Text style={[styles.menuLabel, { color: colors.onSurface }]}>
+              {t('account.theme')}: {themeLabel}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.settingItem} onPress={toggleLanguage}>
+            <Ionicons name="language" size={22} color={colors.primaryContainer} />
+            <Text style={[styles.menuLabel, { color: colors.onSurface }]}>
+              {t('account.language')}: {i18n.language === 'id' ? 'ID' : 'EN'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.menuSection}>
-          {menuItems.map((item, index) => (
+          {menuItems.map((item) => (
             <TouchableOpacity
-              key={index}
-              style={styles.menuItem}
+              key={item.labelKey}
+              style={[styles.menuItem, shadows.tile, { backgroundColor: colors.card }]}
               onPress={item.onPress}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
             >
               <View style={styles.menuLeft}>
-                <Ionicons name={item.icon as any} size={22} color={PRIMARY} />
-                <Text style={styles.menuLabel}>{item.label}</Text>
+                <Ionicons name={item.icon} size={22} color={colors.primaryContainer} />
+                <Text style={[styles.menuLabel, { color: colors.onSurface }]}>{t(item.labelKey)}</Text>
               </View>
-              <Ionicons name="chevron-forward" size={20} color={TEXT_GRAY} />
+              <Ionicons name="chevron-forward" size={20} color={colors.muted} />
             </TouchableOpacity>
           ))}
         </View>
 
-        <TouchableOpacity 
-          style={styles.logoutButton}
+        <TouchableOpacity
+          style={[styles.logoutButton, shadows.tile, { backgroundColor: colors.card }]}
           onPress={handleLogout}
-          activeOpacity={0.7}
+          activeOpacity={0.75}
         >
-          <Ionicons name="log-out-outline" size={22} color="#EF4444" />
-          <Text style={styles.logoutText}>Keluar</Text>
+          <Ionicons name="log-out-outline" size={22} color={colors.error} />
+          <Text style={[styles.logoutText, { color: colors.error }]}>{t('common.logout')}</Text>
         </TouchableOpacity>
 
-        <View style={styles.versionInfo}>
-          <Text style={styles.versionText}>MARKIR Version 1.0.0</Text>
-          <Text style={styles.versionText}> 2025 Valdo Muhammad</Text>
-        </View>
+        <Text style={[styles.versionText, { color: colors.muted }]}>
+          {t('common.appName')} v1.0.0
+        </Text>
       </ScrollView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: GRAY_LIGHT,
-  },
-  scrollView: {
-    flex: 1,
-  },
+  container: { flex: 1 },
+  scroll: { paddingBottom: 32 },
   profileHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: WHITE,
+    margin: 16,
     padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 16,
   },
-  avatarContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: GRAY_LIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 16,
-  },
-  profileInfo: {
-    flex: 1,
-  },
-  userName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    marginBottom: 4,
-  },
-  userEmail: {
-    fontSize: 14,
-    color: TEXT_GRAY,
-    marginBottom: 8,
-  },
-  membershipBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    backgroundColor: GRAY_LIGHT,
-    borderRadius: 12,
-  },
-  membershipText: {
-    fontSize: 12,
-    color: TEXT_GRAY,
-    fontWeight: '600',
-    marginLeft: 4,
-  },
-  membershipActive: {
-    color: SUCCESS,
-  },
-  editButton: {
-    padding: 8,
-  },
-  menuSection: {
-    marginTop: 16,
-    paddingHorizontal: 20,
-  },
+  profileInfo: { flex: 1 },
+  userName: { fontSize: 20, fontWeight: '800', marginBottom: 4 },
+  userEmail: { fontSize: 14 },
+  settingsRow: { marginHorizontal: 16, marginBottom: 8, borderRadius: 16, overflow: 'hidden' },
+  settingItem: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 16 },
+  menuSection: { marginTop: 8, paddingHorizontal: 16 },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: WHITE,
     padding: 16,
     borderRadius: 14,
     marginBottom: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  menuLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  menuLabel: {
-    fontSize: 15,
-    color: TEXT_DARK,
-    fontWeight: '500',
-    marginLeft: 16,
-  },
+  menuLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 16 },
+  menuLabel: { fontSize: 15, fontWeight: '600' },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: WHITE,
-    marginHorizontal: 20,
+    marginHorizontal: 16,
     marginTop: 16,
-    marginBottom: 24,
     paddingVertical: 14,
     borderRadius: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    gap: 8,
   },
-  logoutText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#EF4444',
-    marginLeft: 8,
-  },
-  versionInfo: {
-    alignItems: 'center',
-    paddingVertical: 20,
-  },
-  versionText: {
-    fontSize: 12,
-    color: TEXT_GRAY,
-    marginBottom: 4,
-  },
+  logoutText: { fontSize: 16, fontWeight: '700' },
+  versionText: { textAlign: 'center', fontSize: 12, marginTop: 24 },
 });

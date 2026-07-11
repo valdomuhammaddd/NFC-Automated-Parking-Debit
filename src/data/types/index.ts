@@ -104,7 +104,6 @@ export type AdminStackParamList = {
   AdminHome: undefined;
   Penagihan: undefined;
   RegistrasiMotor: undefined;
-  WriteNFC: undefined;
   ManagePromotions: undefined;
   About: undefined;
 };
@@ -115,8 +114,7 @@ export type UserStackParamList = {
   TopUp: undefined;
   RiwayatTransaksi: undefined;
   About: undefined;
-  // 8 Feature Screens
-  NFCPayment: undefined;
+  // 7 Feature Screens
   FindParking: undefined;
   History: undefined;
   Vehicles: undefined;
