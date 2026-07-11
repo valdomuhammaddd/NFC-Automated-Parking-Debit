@@ -39,7 +39,14 @@ const FAQ_DATA: FAQItem[] = [
     id: 'FAQ002',
     question: 'Apa itu NFC dan bagaimana cara menggunakannya?',
     answer:
-      'NFC (Near Field Communication) adalah teknologi untuk pembayaran contactless. Cara pakai:\n1. Aktifkan NFC di pengaturan HP\n2. Buka menu "Scan NFC" di MARKIR\n3. Tempelkan HP ke tag NFC di parkiran\n4. Pembayaran otomatis langsung terpotong',
+      'NFC (Near Field Communication) adalah teknologi untuk pembayaran contactless. Pembayaran dilakukan oleh Petugas parkir dengan men-tap Tag NFC pada kendaraan Anda saat keluar/masuk parkiran — Anda tidak perlu men-scan apa pun sendiri.',
+    category: 'NFC',
+  },
+  {
+    id: 'FAQ002B',
+    question: 'Jenis Tag NFC apa yang didukung MARKIR?',
+    answer:
+      'MARKIR secara eksklusif hanya mendukung Tag NFC Pasif dengan standar ISO/IEC 14443 Type A (seperti cip NTAG213, NTAG215, atau NTAG216). Sistem tidak dapat membaca Kartu RFID 125kHz (kartu akses gedung konvensional) atau kartu E-Money perbankan yang dienkripsi.\n\nPastikan tag yang digunakan sesuai standar ini agar dapat didaftarkan dan digunakan untuk transaksi parkir.',
     category: 'NFC',
   },
   {
@@ -57,17 +64,10 @@ const FAQ_DATA: FAQItem[] = [
     category: 'Membership',
   },
   {
-    id: 'FAQ005',
-    question: 'Bagaimana cara booking parkir?',
-    answer:
-      '1. Buka menu "Booking"\n2. Pilih lokasi parkir yang tersedia\n3. Pilih durasi parkir (1-8 jam)\n4. Konfirmasi booking\n5. Datang sesuai jadwal, sistem akan detect otomatis\n\nBooking hanya tersedia untuk lokasi tertentu.',
-    category: 'Booking',
-  },
-  {
     id: 'FAQ006',
     question: 'Bagaimana jika NFC tidak berfungsi?',
     answer:
-      'Solusi:\n1. Pastikan NFC aktif di pengaturan HP\n2. Restart aplikasi MARKIR\n3. Tempelkan HP lebih dekat ke tag NFC\n4. Coba gunakan mode simulasi untuk testing\n5. Jika masih error, hubungi CS kami\n\nAlternatif: Gunakan metode booking atau manual payment.',
+      'Solusi:\n1. Pastikan NFC aktif di pengaturan HP\n2. Restart aplikasi MARKIR\n3. Tempelkan HP lebih dekat ke tag NFC\n4. Coba gunakan mode simulasi untuk testing\n5. Jika masih error, hubungi CS kami atau Petugas parkir di lokasi.',
     category: 'Troubleshooting',
   },
   {
@@ -103,7 +103,6 @@ export const HelpScreen = ({ navigation }: any) => {
       'NFC',
       'Pembayaran',
       'Membership',
-      'Booking',
       'Kendaraan',
       'Troubleshooting',
     ],

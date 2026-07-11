@@ -10,7 +10,6 @@ import {
   StyleSheet,
   ScrollView,
   Alert,
-  Vibration,
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,10 +21,12 @@ import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { ClayInput } from '../../components/ui/ClayInput';
 import { ClayButton } from '../../components/ui/ClayButton';
 import { ClayCard } from '../../components/ui/ClayCard';
+import { useHaptics } from '../../hooks/useHaptics';
 
 export const InformasiPribadiScreen = ({ navigation }: any) => {
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
   const { colors, spacing, typography, shadows, radius } = tokens;
   const { user } = useAppSelector((state) => state.auth);
 
@@ -34,7 +35,7 @@ export const InformasiPribadiScreen = ({ navigation }: any) => {
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSaveChanges = () => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     setIsSaving(true);
 
     setTimeout(() => {
@@ -44,8 +45,13 @@ export const InformasiPribadiScreen = ({ navigation }: any) => {
   };
 
   const handleChangePassword = () => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     Alert.alert(t('profile.changePassword'), t('profile.changePasswordSoon'));
+  };
+
+  const handleChangePhoto = () => {
+    void triggerImpact();
+    Alert.alert(t('profile.changePhoto'), t('profile.changePhotoSoon'));
   };
 
   return (
@@ -62,22 +68,31 @@ export const InformasiPribadiScreen = ({ navigation }: any) => {
               <Ionicons name="person" size={60} color={colors.primaryContainer} />
             </View>
           </ClayCard>
-          <TouchableOpacity
-            style={[
-              styles.changePhotoBtn,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.primaryContainer,
-                borderRadius: radius.full,
-              },
-            ]}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="camera" size={16} color={colors.primaryContainer} />
-            <Text style={[styles.changePhotoText, { color: colors.primaryContainer }]}>
-              {t('profile.changePhoto')}
-            </Text>
-          </TouchableOpacity>
+          {/*
+            Avatar upload is not implemented yet (no Supabase Storage
+            bucket/wiring exists). Hidden in production builds so the app
+            doesn't present a dead-end button during demos; keep it visible
+            in dev so it stays on our radar until it's built.
+          */}
+          {__DEV__ && (
+            <TouchableOpacity
+              style={[
+                styles.changePhotoBtn,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.primaryContainer,
+                  borderRadius: radius.full,
+                },
+              ]}
+              onPress={handleChangePhoto}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="camera" size={16} color={colors.primaryContainer} />
+              <Text style={[styles.changePhotoText, { color: colors.primaryContainer }]}>
+                {t('profile.changePhoto')}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={[styles.formSection, { padding: spacing.screenPadding }]}>
@@ -116,25 +131,33 @@ export const InformasiPribadiScreen = ({ navigation }: any) => {
             keyboardType="phone-pad"
           />
 
-          <TouchableOpacity
-            style={[
-              styles.changePasswordBtn,
-              shadows.tile,
-              {
-                backgroundColor: colors.surfaceContainerLow,
-                borderRadius: radius.lg,
-                borderColor: colors.outlineVariant,
-              },
-            ]}
-            onPress={handleChangePassword}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="key-outline" size={20} color={colors.primaryContainer} />
-            <Text style={[styles.changePasswordText, { color: colors.primaryContainer }]}>
-              {t('profile.changePassword')}
-            </Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.primaryContainer} />
-          </TouchableOpacity>
+          {/*
+            Change-password flow is not implemented yet (no Supabase
+            auth.updateUser() wiring exists). Hidden in production builds so
+            the app doesn't present a dead-end button during demos; keep it
+            visible in dev so it stays on our radar until it's built.
+          */}
+          {__DEV__ && (
+            <TouchableOpacity
+              style={[
+                styles.changePasswordBtn,
+                shadows.tile,
+                {
+                  backgroundColor: colors.surfaceContainerLow,
+                  borderRadius: radius.lg,
+                  borderColor: colors.outlineVariant,
+                },
+              ]}
+              onPress={handleChangePassword}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="key-outline" size={20} color={colors.primaryContainer} />
+              <Text style={[styles.changePasswordText, { color: colors.primaryContainer }]}>
+                {t('profile.changePassword')}
+              </Text>
+              <Ionicons name="chevron-forward" size={20} color={colors.primaryContainer} />
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={[styles.buttonSection, { paddingHorizontal: spacing.screenPadding }]}>

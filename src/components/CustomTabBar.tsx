@@ -1,28 +1,38 @@
 ﻿import React from 'react';
-import { View, TouchableOpacity, Text, StyleSheet, Vibration } from 'react-native';
+import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useTranslation } from 'react-i18next';
 import { MascotConeFAB } from './neo3d/MascotConeFAB';
 import { Neo3DTabIcon } from './neo3d/Neo3DTabIcon';
 import { useTheme } from '../theme/ThemeContext';
+import { useHaptics } from '../hooks/useHaptics';
 
 const TAB_SLOTS = [
   { routeName: 'Home', labelKey: 'tabs.home', icon: 'home' as const },
   { routeName: 'FindParking', labelKey: 'tabs.parking', icon: 'compass' as const },
-  { routeName: 'Pay', labelKey: 'tabs.scan', icon: null },
+  { routeName: 'QuickTopUp', labelKey: 'tabs.topup', icon: null },
   { routeName: 'WalletHistory', labelKey: 'tabs.wallet', icon: 'wallet' as const },
-  { routeName: 'VehicleProfile', labelKey: 'tabs.vehicle', icon: 'car-sport' as const },
+  // This slot used to be labeled/iconed as "Kendaraan" (vehicle) but actually
+  // renders the full Account/Profile hub — a UX paradox that mislead users.
+  // "Kendaraan Saya" already lives inside that hub's menu, so the tab itself
+  // is correctly relabeled as the Account entry point.
+  { routeName: 'Account', labelKey: 'tabs.account', icon: 'person' as const },
 ];
 
 export const CustomTabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
 
-  const handleNFCPress = () => {
-    Vibration.vibrate(15);
+  const handleTopUpPress = () => {
+    void triggerImpact();
+    // Parking payment itself is petugas-initiated (no self-scan screen in
+    // the user app), so the center FAB is repurposed into a real, functional
+    // shortcut — quick top-up — rather than a dead-end "you don't need to
+    // scan" dialog.
     const parent = navigation.getParent();
     if (parent) {
-      parent.navigate('NFCPayment');
+      parent.navigate('TopUp' as never);
     }
   };
 
@@ -47,8 +57,8 @@ export const CustomTabBar = ({ state, descriptors, navigation }: BottomTabBarPro
             <View key={route.key} style={styles.fabSlot}>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel={t('tabs.scan')}
-                onPress={handleNFCPress}
+                accessibilityLabel={t('tabs.topup')}
+                onPress={handleTopUpPress}
                 activeOpacity={0.88}
               >
                 <MascotConeFAB size={72} />
@@ -67,7 +77,7 @@ export const CustomTabBar = ({ state, descriptors, navigation }: BottomTabBarPro
             accessibilityState={isFocused ? { selected: true } : {}}
             style={styles.tab}
             onPress={() => {
-              Vibration.vibrate(10);
+              void triggerImpact();
               const event = navigation.emit({
                 type: 'tabPress',
                 target: route.key,

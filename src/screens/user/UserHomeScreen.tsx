@@ -5,6 +5,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -61,12 +62,24 @@ export const UserHomeScreen = () => {
     }
   }, [navigation, triggerImpact]);
 
+  const showPayInfo = useCallback(() => {
+    void triggerImpact();
+    Alert.alert(t('home.payInfoTitle'), t('home.payInfoBody'));
+  }, [triggerImpact, t]);
+
   const features = [
-    { id: 1, icon: 'card' as const, labelKey: 'home.pay', screen: 'NFCPayment' },
+    // Parking payment is petugas-initiated (they tap your vehicle's NFC
+    // tag at the gate) — there is no self-scan screen in the user app,
+    // so this tile explains the flow instead of navigating anywhere.
+    { id: 1, icon: 'card' as const, labelKey: 'home.pay', screen: null, onPress: showPayInfo },
     { id: 2, icon: 'car-sport' as const, labelKey: 'home.findParking', screen: 'FindParking' },
     { id: 3, icon: 'time' as const, labelKey: 'home.history', screen: 'History' },
     { id: 4, icon: 'car' as const, labelKey: 'home.vehicles', screen: 'Vehicles' },
-    { id: 5, icon: 'calendar' as const, labelKey: 'home.booking', screen: 'Booking' },
+    // Booking has no real backend yet (no `bookings` table, no persistence,
+    // no wallet integration — "Confirm" just shows a fake success alert).
+    // Hidden in production so the app doesn't advertise a non-functional
+    // feature; keep visible in dev so it stays on our radar until it's built.
+    ...(__DEV__ ? [{ id: 5, icon: 'calendar' as const, labelKey: 'home.booking', screen: 'Booking' }] : []),
     { id: 6, icon: 'ribbon' as const, labelKey: 'home.subscription', screen: 'Subscription' },
     { id: 7, icon: 'pricetag' as const, labelKey: 'home.promotion', screen: 'Promotion' },
     { id: 8, icon: 'help-circle' as const, labelKey: 'home.help', screen: 'Help' },
@@ -89,7 +102,7 @@ export const UserHomeScreen = () => {
           </View>
           <TouchableOpacity
             style={[styles.avatarButton, shadows.tile, { borderColor: colors.outlineVariant, backgroundColor: colors.card }]}
-            onPress={() => navigation.navigate('VehicleProfile')}
+            onPress={() => navigation.navigate('Account')}
             activeOpacity={0.8}
           >
             <View style={[styles.avatarInner, { backgroundColor: colors.surfaceContainerLow }]}>
@@ -141,7 +154,7 @@ export const UserHomeScreen = () => {
             <TouchableOpacity
               key={feature.id}
               style={styles.gridCell}
-              onPress={() => handleNavigate(feature.screen)}
+              onPress={() => (feature.onPress ? feature.onPress() : handleNavigate(feature.screen!))}
               activeOpacity={0.82}
             >
               <View

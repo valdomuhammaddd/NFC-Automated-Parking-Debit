@@ -39,6 +39,14 @@ interface ParkingLocation {
   openHours: string;
 }
 
+/**
+ * Maximum distance a parking location can be from the user and still show
+ * up in results. Without this, "Cari Parkir" listed every mock location
+ * regardless of distance — including ones hundreds of km away — which is
+ * useless (and confusing) for a real-time "find nearby parking" feature.
+ */
+const MAX_RADIUS_KM = 15;
+
 // Mock parking locations (ganti dengan data real dari backend)
 const MOCK_PARKING_LOCATIONS: ParkingLocation[] = [
   {
@@ -161,7 +169,11 @@ export const FindParkingScreen = ({ navigation }: any) => {
         parking.longitude
       );
       return { ...parking, distance };
-    });
+    })
+      // Radius filter: only show parking within MAX_RADIUS_KM. Previously
+      // every mock location was returned regardless of distance, which
+      // could surface spots hundreds of km away as "nearby" results.
+      .filter((parking) => (parking.distance ?? Infinity) <= MAX_RADIUS_KM);
 
     // Sort by distance (nearest first)
     locationsWithDistance.sort((a, b) => (a.distance || 0) - (b.distance || 0));
@@ -291,9 +303,23 @@ export const FindParkingScreen = ({ navigation }: any) => {
         >
           <Ionicons name="information-circle" size={20} color={tokens.colors.marineBlue} />
           <Text style={[styles.infoBannerText, { color: tokens.colors.onSurface }]}>
-            {t('parking.showingCount', { count: parkingLocations.length })}
+            {parkingLocations.length > 0
+              ? t('parking.showingCount', { count: parkingLocations.length })
+              : t('parking.radiusHint', { radius: MAX_RADIUS_KM })}
           </Text>
         </View>
+
+        {parkingLocations.length === 0 && (
+          <View style={styles.emptyState}>
+            <Ionicons name="car-outline" size={64} color={tokens.colors.muted} />
+            <Text style={[styles.emptyStateTitle, { color: tokens.colors.onSurface }]}>
+              {t('parking.noneNearby')}
+            </Text>
+            <Text style={[styles.emptyStateText, { color: tokens.colors.onSurfaceVariant }]}>
+              {t('parking.noneNearbyHint', { radius: MAX_RADIUS_KM })}
+            </Text>
+          </View>
+        )}
 
         {parkingLocations.map((parking) => (
           <ClayCard key={parking.id} style={styles.parkingCard}>
@@ -370,20 +396,28 @@ export const FindParkingScreen = ({ navigation }: any) => {
                 variant="primary"
                 style={styles.directionsButton}
               />
-              <TouchableOpacity
-                style={[
-                  styles.bookButton,
-                  { borderColor: tokens.colors.primaryContainer, backgroundColor: tokens.colors.surfaceContainerLow },
-                ]}
-                onPress={() =>
-                  navigation.navigate('Booking', { parkingId: parking.id, parkingName: parking.name })
-                }
-              >
-                <Ionicons name="calendar-outline" size={20} color={tokens.colors.primaryContainer} />
-                <Text style={[styles.bookButtonText, { color: tokens.colors.primaryContainer }]}>
-                  {t('parking.booking')}
-                </Text>
-              </TouchableOpacity>
+              {/*
+                Booking has no real backend yet (no `bookings` table, no
+                persistence, no wallet integration). Hidden in production so
+                the app doesn't advertise a non-functional feature; kept
+                visible in dev so it stays on our radar until it's built.
+              */}
+              {__DEV__ && (
+                <TouchableOpacity
+                  style={[
+                    styles.bookButton,
+                    { borderColor: tokens.colors.primaryContainer, backgroundColor: tokens.colors.surfaceContainerLow },
+                  ]}
+                  onPress={() =>
+                    navigation.navigate('Booking', { parkingId: parking.id, parkingName: parking.name })
+                  }
+                >
+                  <Ionicons name="calendar-outline" size={20} color={tokens.colors.primaryContainer} />
+                  <Text style={[styles.bookButtonText, { color: tokens.colors.primaryContainer }]}>
+                    {t('parking.booking')}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </ClayCard>
         ))}
@@ -440,7 +474,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderLeftWidth: 4,
   },
-  infoBannerText: { marginLeft: 12, fontSize: 13 },
+  infoBannerText: { marginLeft: 12, fontSize: 13, flex: 1 },
+  emptyState: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 32 },
+  emptyStateTitle: { fontSize: 16, fontWeight: '700', marginTop: 16, marginBottom: 8 },
+  emptyStateText: { fontSize: 13, textAlign: 'center', lineHeight: 20 },
   parkingCard: { marginHorizontal: 20, marginBottom: 16, padding: 16 },
   parkingHeader: {
     flexDirection: 'row',

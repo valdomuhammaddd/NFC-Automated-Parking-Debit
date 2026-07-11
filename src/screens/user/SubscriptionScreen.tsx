@@ -73,6 +73,7 @@ export const SubscriptionScreen = ({ navigation }: any) => {
     planId === 'yearly' ? colors.warning : colors.marineBlue;
 
   const handleSubscribe = (plan: MembershipPlan) => {
+    // Financial friction: explicit confirm step before any purchase intent.
     Alert.alert(
       t('subscription.subscribe', { name: plan.name }),
       t('subscription.subscribeBody', {
@@ -85,11 +86,21 @@ export const SubscriptionScreen = ({ navigation }: any) => {
         {
           text: t('subscription.buyNow'),
           onPress: () => {
-            Alert.alert(
-              t('subscription.purchaseSuccess'),
-              t('subscription.purchaseSuccessBody', { name: plan.name }),
-              [{ text: 'OK' }]
-            );
+            // Membership purchase has no real backend yet — no Supabase RPC
+            // deducts the wallet or flips `membership_status`. Claiming
+            // "Purchase Successful" here would be a lie to production
+            // users (money never moves, membership never activates), so
+            // that fake-success path is dev-only; production gets an
+            // honest "coming soon" instead — same treatment as Booking.
+            if (__DEV__) {
+              Alert.alert(
+                t('subscription.purchaseSuccess'),
+                t('subscription.purchaseSuccessBody', { name: plan.name }),
+                [{ text: 'OK' }]
+              );
+            } else {
+              Alert.alert(t('subscription.purchaseSoonTitle'), t('subscription.purchaseSoonBody'));
+            }
           },
         },
       ]
@@ -97,7 +108,7 @@ export const SubscriptionScreen = ({ navigation }: any) => {
   };
 
   const handleTopUp = () => {
-    Alert.alert(t('home.topUp'), t('subscription.topUpSoon'));
+    navigation.navigate('TopUp');
   };
 
   const gradientActive = [colors.marineBlue, colors.primaryDark] as const;

@@ -63,7 +63,7 @@ export const TopUpScreen = ({ navigation }: any) => {
     setAmount(value.toString());
   };
 
-  const handleTopUp = async () => {
+  const handleTopUpPress = () => {
     const topUpAmount = parseInt(amount, 10);
     if (!topUpAmount || topUpAmount < minTopUpAmount) {
       Alert.alert(t('common.error'), t('topUp.minAmount', { amount: minTopUpAmount.toLocaleString('id-ID') }));
@@ -75,6 +75,33 @@ export const TopUpScreen = ({ navigation }: any) => {
       return;
     }
 
+    if (!user?.id) {
+      Alert.alert(t('common.error'), t('topUp.invalidSession'));
+      return;
+    }
+
+    const methodName =
+      PAYMENT_METHODS.find((m) => m.id === selectedMethod)?.name || selectedMethod;
+
+    // Financial friction: require an explicit confirmation tap before any
+    // money moves. This is the last checkpoint before the real Supabase
+    // RPC runs, so an accidental tap on the amount/method above can never
+    // silently top up the wallet.
+    Alert.alert(
+      t('topUp.confirmTitle'),
+      t('topUp.confirmBody', {
+        currency: t('common.currency'),
+        amount: topUpAmount.toLocaleString('id-ID'),
+        method: methodName,
+      }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('topUp.confirm'), onPress: () => void submitTopUp(topUpAmount) },
+      ]
+    );
+  };
+
+  const submitTopUp = async (topUpAmount: number) => {
     if (!user?.id) {
       Alert.alert(t('common.error'), t('topUp.invalidSession'));
       return;
@@ -281,7 +308,7 @@ export const TopUpScreen = ({ navigation }: any) => {
 
         <ClayButton
           label={isProcessing ? t('topUp.processing') : t('topUp.confirm')}
-          onPress={handleTopUp}
+          onPress={handleTopUpPress}
           loading={isProcessing}
           disabled={isProcessing}
           variant="accent"

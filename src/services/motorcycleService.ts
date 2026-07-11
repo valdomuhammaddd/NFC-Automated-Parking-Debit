@@ -3,7 +3,6 @@
  */
 
 import { supabase } from '../config/supabaseClient';
-import { findProfileByName } from './profileService';
 import type { Motorcycle } from '../types/supabase';
 
 export interface RegisterMotorcycleInput {
@@ -11,7 +10,14 @@ export interface RegisterMotorcycleInput {
   brand: string;
   model?: string;
   color?: string;
-  ownerName: string;
+  /**
+   * Owner's profile id — MUST come from a resolved `findProfileByIdentifier()`
+   * lookup (email/phone), never typed free-text. Binding by name caused
+   * relational mapping errors (wrong profile matched on duplicate/misspelled
+   * names).
+   */
+  ownerId: string;
+  ownerFullName: string;
   nfcUid: string;
   jenisKendaraan?: 'Motor' | 'Mobil';
 }
@@ -35,7 +41,7 @@ export async function registerMotorcycle(
   const platNomor = input.platNumber.trim().toUpperCase();
   const nfcUid = input.nfcUid.trim();
 
-  if (!platNomor || !input.brand.trim() || !input.ownerName.trim() || !nfcUid) {
+  if (!platNomor || !input.brand.trim() || !input.ownerId.trim() || !nfcUid) {
     return { success: false, message: 'Data kendaraan belum lengkap.' };
   }
 
@@ -59,21 +65,12 @@ export async function registerMotorcycle(
     return { success: false, message: 'Nomor plat sudah terdaftar.' };
   }
 
-  let ownerProfile;
-
-  try {
-    ownerProfile = await findProfileByName(input.ownerName);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Pemilik tidak ditemukan';
-    return { success: false, message };
-  }
-
   const merk = [input.brand.trim(), input.model?.trim()].filter(Boolean).join(' ');
 
   const { data, error } = await supabase
     .from('motorcycles')
     .insert({
-      user_id: ownerProfile.id,
+      user_id: input.ownerId,
       plat_nomor: platNomor,
       nfc_uid: nfcUid,
       jenis_kendaraan: input.jenisKendaraan ?? 'Motor',
@@ -97,7 +94,7 @@ export async function registerMotorcycle(
     success: true,
     motorcycle: data,
     nfcUid,
-    ownerName: ownerProfile.full_name,
+    ownerName: input.ownerFullName,
     vehicleLabel,
   };
 }

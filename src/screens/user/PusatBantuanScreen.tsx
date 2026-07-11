@@ -12,7 +12,6 @@ import {
   TouchableOpacity,
   Linking,
   Alert,
-  Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +21,7 @@ import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { ClayInput } from '../../components/ui/ClayInput';
 import { ClayCard } from '../../components/ui/ClayCard';
 import { ClayButton } from '../../components/ui/ClayButton';
+import { useHaptics } from '../../hooks/useHaptics';
 
 interface FAQItem {
   id: string;
@@ -58,6 +58,12 @@ Cek notifikasi dan menu Riwayat Transaksi untuk memastikan pembayaran tercatat L
     answer: 'Pastikan Tag NFC Anda sudah terikat dengan kendaraan melalui Pos MARKIR. Ketika parkir, Petugas akan men-tap Tag NFC pada kendaraan Anda. Sistem akan otomatis memotong saldo dan mencatat transaksi. Anda akan menerima notifikasi konfirmasi pembayaran.',
   },
   {
+    id: '1b',
+    question: '⚠️ Jenis Tag NFC apa yang didukung MARKIR?',
+    answer:
+      "MARKIR secara eksklusif hanya mendukung Tag NFC Pasif dengan standar ISO/IEC 14443 Type A (seperti cip NTAG213, NTAG215, atau NTAG216). Sistem tidak dapat membaca Kartu RFID 125kHz (kartu akses gedung konvensional) atau kartu E-Money perbankan yang dienkripsi.\n\nSaat mendaftarkan kendaraan, pastikan Petugas menggunakan Tag NFC yang sesuai standar ini — tag lain tidak akan dapat ditulis atau dibaca oleh sistem MARKIR.",
+  },
+  {
     id: '2',
     question: 'Apa itu Membership Premium dan apa keuntungannya?',
     answer: 'Membership Premium memberikan diskon 50% untuk semua transaksi parkir, layanan pelanggan prioritas, parkir gratis di area tertentu, dan laporan transaksi bulanan. Biaya hanya Rp 299.000/tahun. Hemat hingga 60% dari biaya parkir reguler!',
@@ -92,18 +98,19 @@ Cek notifikasi dan menu Riwayat Transaksi untuk memastikan pembayaran tercatat L
 export const PusatBantuanScreen = ({ navigation }: any) => {
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { triggerImpact } = useHaptics();
   const { colors, spacing, typography } = tokens;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const handleToggleExpand = (id: string) => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     setExpandedId(expandedId === id ? null : id);
   };
 
   const handleContactUs = () => {
-    Vibration.vibrate(50);
+    void triggerImpact();
     Alert.alert(t('helpCenter.contactUs'), t('helpCenter.contactMethodPrompt'), [
       {
         text: t('helpCenter.whatsapp'),

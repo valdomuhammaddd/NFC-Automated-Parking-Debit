@@ -38,6 +38,12 @@ export async function fetchProfileByAuthId(authUserId: string): Promise<Profile>
   return data;
 }
 
+/**
+ * @deprecated Matching owners by free-text name caused relational mapping
+ * errors (typos, duplicate names, "Satria" matching the wrong profile).
+ * Use `findProfileByIdentifier` (email or phone — both unique per account)
+ * instead. Kept only in case older callers still reference it.
+ */
 export async function findProfileByName(ownerName: string): Promise<Profile> {
   const { data, error } = await supabase
     .from('profiles')
@@ -56,6 +62,46 @@ export async function findProfileByName(ownerName: string): Promise<Profile> {
 
   if (data.length > 1) {
     throw new Error('Nama pemilik ambigu. Gunakan nama lengkap yang unik.');
+  }
+
+  return data[0];
+}
+
+/**
+ * Resolves a user's profile by email OR phone number — both are unique
+ * per account (unlike full_name), so this is the correct way to bind a
+ * vehicle to a specific owner during NFC registration. Replaces the old
+ * "type the owner's name" flow, which silently mismatched vehicles to
+ * the wrong profile whenever two users shared a name or a name was
+ * misspelled.
+ */
+export async function findProfileByIdentifier(identifier: string): Promise<Profile> {
+  const trimmed = identifier.trim();
+
+  if (!trimmed) {
+    throw new Error('Masukkan email atau nomor telepon pemilik.');
+  }
+
+  const isPhoneLike = /^[0-9+][0-9\s-]*$/.test(trimmed);
+
+  const query = supabase.from('profiles').select('*').eq('is_active', true);
+
+  const { data, error } = await (
+    isPhoneLike ? query.eq('phone', trimmed) : query.ilike('email', trimmed)
+  ).limit(2);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!data || data.length === 0) {
+    throw new Error(
+      'Pengguna tidak ditemukan. Pastikan email/nomor telepon benar dan pengguna sudah mendaftar di app MARKIR.'
+    );
+  }
+
+  if (data.length > 1) {
+    throw new Error('Ditemukan lebih dari satu akun. Gunakan email untuk pencarian yang lebih spesifik.');
   }
 
   return data[0];

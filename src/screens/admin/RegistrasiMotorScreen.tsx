@@ -20,11 +20,16 @@ import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../../redux/hooks';
 import { setLoading } from '../../redux/slices/transactionSlice';
 import { registerMotorcycle } from '../../services/motorcycleService';
+import { findProfileByIdentifier } from '../../services/profileService';
+import type { Profile } from '../../types/supabase';
 import NFCService from '../../utils/nfcService';
 import { useTheme } from '../../theme/ThemeContext';
 import { ClayCard } from '../../components/ui/ClayCard';
 import { ClayButton } from '../../components/ui/ClayButton';
 import { ClayInput } from '../../components/ui/ClayInput';
+
+/** NFC hardware must respond within this window or the flow gives up and resets. */
+const NFC_TIMEOUT_MS = 15000;
 
 export const RegistrasiMotorScreen = ({ navigation }: any) => {
   const { t } = useTranslation();
@@ -41,7 +46,13 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
   const [color, setColor] = useState('');
-  const [ownerName, setOwnerName] = useState('');
+
+  // Owner binding — resolved via email/phone lookup, never free-typed. This
+  // is the fix for the "relational mapping error" flaw: matching by typed
+  // name silently bound vehicles to the wrong profile on duplicates/typos.
+  const [ownerIdentifier, setOwnerIdentifier] = useState('');
+  const [resolvedOwner, setResolvedOwner] = useState<Profile | null>(null);
+  const [searchingOwner, setSearchingOwner] = useState(false);
 
   useEffect(() => {
     checkNFCSupport();
@@ -65,6 +76,34 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
     }
   };
 
+  const handleOwnerIdentifierChange = (text: string) => {
+    setOwnerIdentifier(text);
+    // Any edit invalidates the previously resolved owner — force a fresh
+    // lookup so the DB write can never bind against a stale/mismatched profile.
+    if (resolvedOwner) {
+      setResolvedOwner(null);
+    }
+  };
+
+  const handleSearchOwner = async () => {
+    if (!ownerIdentifier.trim()) {
+      Alert.alert(t('admin.registrasi.warningTitle'), t('admin.registrasi.warningOwnerEmpty'));
+      return;
+    }
+
+    setSearchingOwner(true);
+    try {
+      const profile = await findProfileByIdentifier(ownerIdentifier);
+      setResolvedOwner(profile);
+    } catch (err) {
+      setResolvedOwner(null);
+      const message = err instanceof Error ? err.message : t('admin.registrasi.ownerNotFoundMsg');
+      Alert.alert(t('admin.registrasi.ownerNotFound'), message);
+    } finally {
+      setSearchingOwner(false);
+    }
+  };
+
   const validateForm = () => {
     if (!platNumber.trim()) {
       Alert.alert(t('admin.registrasi.warningTitle'), t('admin.registrasi.warningPlate'));
@@ -74,39 +113,35 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
       Alert.alert(t('admin.registrasi.warningTitle'), t('admin.registrasi.warningBrand'));
       return false;
     }
-    if (!ownerName.trim()) {
+    if (!resolvedOwner) {
       Alert.alert(t('admin.registrasi.warningTitle'), t('admin.registrasi.warningOwner'));
       return false;
     }
     return true;
   };
 
+  const resetForm = () => {
+    setPlatNumber('');
+    setBrand('');
+    setModel('');
+    setColor('');
+    setOwnerIdentifier('');
+    setResolvedOwner(null);
+  };
+
   const handleWriteNFC = async () => {
-    if (!validateForm()) return;
+    // STEP 1 (fatal-flaw fix): the owner MUST already be validated against
+    // Supabase — via the "Cari Pemilik" lookup — before we ever touch NFC
+    // hardware. This is what `resolvedOwner` guarantees; validateForm()
+    // refuses to proceed without it.
+    if (!validateForm() || !resolvedOwner) return;
 
     setWriting(true);
 
     try {
       dispatch(setLoading(true));
 
-      let nfcTagId = '';
-
-      if (nfcReady) {
-        try {
-          const readResult = await NFCService.readTag();
-          nfcTagId = readResult.id;
-
-          const vehicleData = `${brand} ${model} - ${platNumber}`;
-          await NFCService.writeTag(vehicleData);
-        } catch (nfcError) {
-          console.error('NFC operation failed:', nfcError);
-          Alert.alert(
-            t('admin.registrasi.writeFailed'),
-            t('admin.registrasi.writeFailedMsg')
-          );
-          return;
-        }
-      } else {
+      if (!nfcReady) {
         Alert.alert(
           t('admin.registrasi.nfcNotReady'),
           t('admin.registrasi.nfcNotReadyMsg')
@@ -114,17 +149,70 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
         return;
       }
 
+      // STEP 2: Only now — after the owner is confirmed to exist — prompt for
+      // the physical tap and read the tag's hardware UID. Bounded to
+      // NFC_TIMEOUT_MS so a missing/unresponsive tag can never hang the UI.
+      Alert.alert(t('admin.registrasi.waitingTagTitle'), t('admin.registrasi.waitingTagMsg'));
+      let nfcTagId = '';
+      try {
+        const readResult = await NFCService.readTag(NFC_TIMEOUT_MS);
+        nfcTagId = readResult.id;
+      } catch (nfcError) {
+        console.error('NFC read failed:', nfcError);
+        Alert.alert(
+          t('admin.registrasi.writeFailed'),
+          nfcError instanceof Error ? nfcError.message : t('admin.registrasi.writeFailedMsg')
+        );
+        return;
+      }
+
+      // STEP 4 (DB write): persisted before the best-effort NDEF label below.
+      // Deliberately ordered before the physical write — the DB row is the
+      // only thing `debit_parking_retribution` ever checks, so writing the
+      // tag first would risk a "phantom" tag with data on it but no
+      // matching `motorcycles` row if this insert then failed (duplicate
+      // plate, network hiccup, etc.).
       const result = await registerMotorcycle({
         platNumber,
         brand,
         model,
         color,
-        ownerName,
+        ownerId: resolvedOwner.id,
+        ownerFullName: resolvedOwner.full_name,
         nfcUid: nfcTagId,
       });
 
       if (!result.success) {
         Alert.alert(t('admin.registrasi.regFailed'), result.message);
+        return;
+      }
+
+      // STEP 3 (best-effort NDEF label): now that the DB row exists, write a
+      // human-readable label onto the tag's NDEF memory. debit_parking_retribution
+      // never reads this payload (it only matches on the hardware UID), so a
+      // failure here does not affect payment capability — surface it as a
+      // non-blocking warning instead of failing the whole registration.
+      try {
+        const vehicleData = `${brand} ${model} - ${platNumber}`;
+        await NFCService.writeTag(vehicleData);
+      } catch (writeError) {
+        console.error('NFC label write failed (registration already saved):', writeError);
+        const writeErrorMessage =
+          writeError instanceof Error ? writeError.message : t('admin.registrasi.writeFailedMsg');
+        Alert.alert(
+          t('admin.registrasi.regSuccess'),
+          `${t('admin.registrasi.regSuccessBody', {
+            nfcUid: result.nfcUid,
+            vehicle: result.vehicleLabel,
+            owner: result.ownerName,
+          })}\n\n${writeErrorMessage}`,
+          [
+            {
+              text: t('common.confirm'),
+              onPress: resetForm,
+            },
+          ]
+        );
         return;
       }
 
@@ -138,13 +226,7 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
         [
           {
             text: t('common.confirm'),
-            onPress: () => {
-              setPlatNumber('');
-              setBrand('');
-              setModel('');
-              setColor('');
-              setOwnerName('');
-            },
+            onPress: resetForm,
           },
         ]
       );
@@ -245,19 +327,59 @@ export const RegistrasiMotorScreen = ({ navigation }: any) => {
               setColor,
               t('admin.registrasi.colorPlaceholder')
             )}
-            {renderField(
-              `${t('admin.registrasi.ownerName')} *`,
-              ownerName,
-              setOwnerName,
-              t('admin.registrasi.ownerPlaceholder')
-            )}
+            <View style={styles.inputGroup}>
+              <Text
+                style={[styles.label, { color: colors.onSurface, fontSize: typography.caption.fontSize }]}
+              >
+                {`${t('admin.registrasi.ownerLabel')} *`}
+              </Text>
+              <View style={styles.ownerSearchRow}>
+                <View style={styles.ownerSearchInput}>
+                  <ClayInput
+                    value={ownerIdentifier}
+                    onChangeText={handleOwnerIdentifierChange}
+                    placeholder={t('admin.registrasi.ownerPlaceholder')}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    style={styles.clayInputOverride}
+                  />
+                </View>
+                <ClayButton
+                  label={t('admin.registrasi.searchOwnerButton')}
+                  onPress={handleSearchOwner}
+                  loading={searchingOwner}
+                  disabled={searchingOwner || !ownerIdentifier.trim()}
+                  variant="outline"
+                  style={styles.searchOwnerButton}
+                />
+              </View>
+
+              {resolvedOwner && (
+                <View
+                  style={[
+                    styles.ownerFoundCard,
+                    { backgroundColor: colors.secondaryContainer, borderRadius: radius.md },
+                  ]}
+                >
+                  <Text style={styles.ownerFoundIcon}>✅</Text>
+                  <View style={styles.ownerFoundTextGroup}>
+                    <Text style={[styles.ownerFoundName, { color: colors.onSurface }]}>
+                      {resolvedOwner.full_name}
+                    </Text>
+                    <Text style={[styles.ownerFoundContact, { color: colors.onSurfaceVariant }]}>
+                      {resolvedOwner.email ?? resolvedOwner.phone}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
           </ClayCard>
 
           <ClayButton
             label={`✍️ ${t('admin.registrasi.writeButton')}`}
             onPress={handleWriteNFC}
             loading={writing || loading}
-            disabled={writing || loading}
+            disabled={writing || loading || !resolvedOwner}
             variant="primary"
             style={styles.writeButton}
           />
@@ -384,6 +506,39 @@ const styles = StyleSheet.create({
   },
   clayInputOverride: {
     marginBottom: 0,
+  },
+  ownerSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  ownerSearchInput: {
+    flex: 1,
+  },
+  searchOwnerButton: {
+    height: 56,
+    paddingHorizontal: 16,
+  },
+  ownerFoundCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    padding: 12,
+  },
+  ownerFoundIcon: {
+    fontSize: 20,
+    marginRight: 10,
+  },
+  ownerFoundTextGroup: {
+    flex: 1,
+  },
+  ownerFoundName: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  ownerFoundContact: {
+    fontSize: 12,
+    marginTop: 2,
   },
   writeButton: {
     marginBottom: 16,

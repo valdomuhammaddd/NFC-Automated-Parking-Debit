@@ -14,21 +14,29 @@ import { FindParkingScreen } from '../screens/user/FindParkingScreen';
 import { HistoryScreen } from '../screens/user/HistoryScreen';
 import { AccountScreen } from '../screens/user/AccountScreen';
 
-/** Center slot — NFC opens via FAB; tab body is a lightweight placeholder */
-const ScanNFCScreen = () => {
+/**
+ * Center slot — normally intercepted by CustomTabBar's FAB press handler
+ * (which navigates straight to the TopUp stack screen instead of landing
+ * here). This body only renders in the rare case the tab is reached
+ * directly (e.g. programmatic navigation.navigate('QuickTopUp')); it
+ * forwards to the same TopUp screen on the parent stack so there is no
+ * dead-end behind this tab either way.
+ */
+const QuickTopUpScreen = () => {
   const navigation = useNavigation<any>();
 
   React.useEffect(() => {
     const parent = navigation.getParent();
     if (parent) {
-      parent.navigate('NFCPayment');
-      setTimeout(() => navigation.navigate('Home'), 100);
+      parent.navigate('TopUp');
+    } else {
+      navigation.navigate('Home');
     }
   }, [navigation]);
 
   return (
     <View style={styles.placeholderContainer}>
-      <Text style={styles.placeholderTitle}>Membuka Scanner NFC...</Text>
+      <Text style={styles.placeholderTitle}>Membuka Top Up...</Text>
     </View>
   );
 };
@@ -52,9 +60,9 @@ export const UserTabNavigator = () => {
         options={{ tabBarLabel: 'Parkir' }}
       />
       <Tab.Screen
-        name="Pay"
-        component={ScanNFCScreen}
-        options={{ tabBarLabel: 'Scan' }}
+        name="QuickTopUp"
+        component={QuickTopUpScreen}
+        options={{ tabBarLabel: 'Top Up' }}
       />
       <Tab.Screen
         name="WalletHistory"
@@ -62,9 +70,9 @@ export const UserTabNavigator = () => {
         options={{ tabBarLabel: 'Dompet' }}
       />
       <Tab.Screen
-        name="VehicleProfile"
+        name="Account"
         component={AccountScreen}
-        options={{ tabBarLabel: 'Kendaraan' }}
+        options={{ tabBarLabel: 'Akun' }}
       />
     </Tab.Navigator>
   );
