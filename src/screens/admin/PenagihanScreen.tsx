@@ -117,7 +117,7 @@ export const PenagihanScreen = ({ navigation }: any) => {
           console.error('NFC read failed:', nfcError);
           Alert.alert(
             t('admin.penagihan.nfcReadFailed'),
-            t('admin.penagihan.nfcReadFailedMsg')
+            nfcError instanceof Error ? nfcError.message : t('admin.penagihan.nfcReadFailedMsg')
           );
           return;
         }

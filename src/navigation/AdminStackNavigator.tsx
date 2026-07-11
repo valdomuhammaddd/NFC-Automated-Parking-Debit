@@ -10,7 +10,6 @@ import { useTheme } from '../theme/ThemeContext';
 import { AdminHomeScreen } from '../screens/admin/AdminHomeScreen';
 import { PenagihanScreen } from '../screens/admin/PenagihanScreen';
 import { RegistrasiMotorScreen } from '../screens/admin/RegistrasiMotorScreen';
-import { WriteNFCScreen } from '../screens/admin/WriteNFCScreen';
 import { ManagePromotionsScreen } from '../screens/admin/ManagePromotionsScreen';
 import { AboutScreen } from '../screens/AboutScreen';
 
@@ -32,7 +31,6 @@ export const AdminStackNavigator = () => {
       <Stack.Screen name="AdminHome" component={AdminHomeScreen} />
       <Stack.Screen name="Penagihan" component={PenagihanScreen} />
       <Stack.Screen name="RegistrasiMotor" component={RegistrasiMotorScreen} />
-      <Stack.Screen name="WriteNFC" component={WriteNFCScreen} />
       <Stack.Screen name="ManagePromotions" component={ManagePromotionsScreen} />
       <Stack.Screen
         name="About"

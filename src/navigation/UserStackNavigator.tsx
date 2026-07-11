@@ -9,7 +9,6 @@ import { useTheme } from '../theme/ThemeContext';
 import { UserTabNavigator } from './UserTabNavigator';
 import { AboutScreen } from '../screens/AboutScreen';
 
-import { NFCPaymentScreen } from '../screens/user/NFCPaymentScreen';
 import { FindParkingScreen } from '../screens/user/FindParkingScreen';
 import { HistoryScreen } from '../screens/user/HistoryScreen';
 import { VehiclesScreen } from '../screens/user/VehiclesScreen';
@@ -49,7 +48,6 @@ const UserStackNavigator = () => {
         options={{ headerShown: false, animation: 'slide_from_bottom' }}
       />
 
-      <Stack.Screen name="NFCPayment" component={NFCPaymentScreen} />
       <Stack.Screen name="FindParking" component={FindParkingScreen} />
       <Stack.Screen name="History" component={HistoryScreen} />
       <Stack.Screen name="Vehicles" component={VehiclesScreen} />
