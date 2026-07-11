@@ -118,33 +118,26 @@ function mcpError(message, details) {
 }
 
 async function inspectWallet(nfcUid) {
-  const { data, error } = await db
+  // Deliberately two separate queries instead of PostgREST's embedded
+  // `.select('...profiles(...)')` syntax: that embed depends on
+  // PostgREST's schema-relationship cache recognizing the
+  // motorcycles.user_id -> profiles.id foreign key, which can fall out
+  // of sync after DDL changes until a manual "reload schema cache" (or
+  // NOTIFY pgrst, 'reload schema') runs. It failed with "Could not find
+  // a relationship between 'motorcycles' and 'profiles'" against this
+  // project even though the FK exists. Two plain queries have no such
+  // dependency and can't go stale.
+  const { data: motorcycle, error: motorcycleError } = await db
     .from('motorcycles')
-    .select(
-      `
-      motorcycle_id,
-      plat_nomor,
-      nfc_uid,
-      jenis_kendaraan,
-      merk,
-      warna,
-      is_active,
-      profiles (
-        full_name,
-        saldo_ewallet,
-        email,
-        membership_status
-      )
-    `
-    )
+    .select('motorcycle_id, plat_nomor, nfc_uid, jenis_kendaraan, merk, warna, is_active, user_id')
     .eq('nfc_uid', nfcUid.trim())
     .maybeSingle();
 
-  if (error) {
-    throw new Error(`Supabase inspect_wallet failed: ${error.message}`);
+  if (motorcycleError) {
+    throw new Error(`Supabase inspect_wallet failed (motorcycles): ${motorcycleError.message}`);
   }
 
-  if (!data) {
+  if (!motorcycle) {
     return {
       found: false,
       nfc_uid: nfcUid,
@@ -152,20 +145,28 @@ async function inspectWallet(nfcUid) {
     };
   }
 
-  const profile = Array.isArray(data.profiles) ? data.profiles[0] : data.profiles;
+  const { data: profile, error: profileError } = await db
+    .from('profiles')
+    .select('full_name, saldo_ewallet, email, membership_status')
+    .eq('id', motorcycle.user_id)
+    .maybeSingle();
+
+  if (profileError) {
+    throw new Error(`Supabase inspect_wallet failed (profiles): ${profileError.message}`);
+  }
 
   return {
     found: true,
-    nfc_uid: data.nfc_uid,
+    nfc_uid: motorcycle.nfc_uid,
     full_name: profile?.full_name ?? null,
-    plat_nomor: data.plat_nomor,
+    plat_nomor: motorcycle.plat_nomor,
     saldo_ewallet: profile?.saldo_ewallet ?? null,
     membership_status: profile?.membership_status ?? null,
     vehicle: {
-      merk: data.merk,
-      warna: data.warna,
-      jenis_kendaraan: data.jenis_kendaraan,
-      is_active: data.is_active,
+      merk: motorcycle.merk,
+      warna: motorcycle.warna,
+      jenis_kendaraan: motorcycle.jenis_kendaraan,
+      is_active: motorcycle.is_active,
     },
   };
 }
