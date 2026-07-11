@@ -107,6 +107,14 @@ ALTER TABLE public.promotions ENABLE ROW LEVEL SECURITY;
 -- FIX handle_new_user(): currently inserts into profiles.name/role,
 -- which don't exist — every new signup is failing right now. Point it
 -- at the real columns (full_name, role_id) instead.
+--
+-- SECURITY: role_id is ALWAYS hardcoded to 2 (USER) here. Do NOT read
+-- NEW.raw_user_meta_data->>'role' — that JSON blob is fully
+-- client-controlled by whoever calls supabase.auth.signUp() (it ships
+-- with the public anon key), so trusting it let any caller
+-- self-register as role_id 1 (ADMIN). Public self-service signup can
+-- only ever produce USER accounts; promote to ADMIN exclusively via
+-- an authenticated admin action (see 07_secure_roles.sql).
 -- ---------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
@@ -117,7 +125,7 @@ BEGIN
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'name', split_part(NEW.email, '@', 1)),
     NEW.raw_user_meta_data->>'phone',
-    CASE WHEN NEW.raw_user_meta_data->>'role' = 'admin' THEN 1 ELSE 2 END
+    2
   );
   RETURN NEW;
 END;

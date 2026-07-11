@@ -95,7 +95,7 @@ async function inspectWallet(nfcUid) {
       warna,
       is_active,
       profiles (
-        name,
+        full_name,
         saldo_ewallet,
         email,
         membership_status
@@ -122,7 +122,7 @@ async function inspectWallet(nfcUid) {
   return {
     found: true,
     nfc_uid: data.nfc_uid,
-    full_name: profile?.name ?? null,
+    full_name: profile?.full_name ?? null,
     plat_nomor: data.plat_nomor,
     saldo_ewallet: profile?.saldo_ewallet ?? null,
     membership_status: profile?.membership_status ?? null,

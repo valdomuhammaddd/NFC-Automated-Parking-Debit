@@ -95,6 +95,14 @@ export function useParkingPaymentMutation() {
           queryKey: queryKeys.transactions(variables.optimisticUserId),
         });
       }
+
+      // petugasId is always present (unlike optimisticUserId, which is only
+      // set for self-pay flows) — the petugas's own dashboard/recent
+      // transactions list must refresh immediately after every scan,
+      // regardless of whose balance was debited.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.adminDashboard(variables.petugasId),
+      });
     },
   });
 }
